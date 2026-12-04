@@ -2,7 +2,7 @@
 id: TASK-003
 title: "Prompt for init prefixes and folders"
 created_date: '2026-12-04T15:15:48Z'
-updated_date: '2026-12-04T15:18:39Z'
+updated_date: '2026-12-04T18:26:01Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -20,7 +20,7 @@ references:
   - TC-197
   - ADR-001
   - GLO-013
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-001
 dependencies:
@@ -117,3 +117,5 @@ None beyond TASK-001 and TASK-002, which provide Seed expansion, configuration v
 - [ ] An invalid prefix or folder is rejected and re-prompted with a hint naming the default, and no invalid value is written.
 - [ ] The configuration written after the prompts matches the prompt state and validates successfully; a failed validation writes nothing.
 - [ ] Ctrl-C in a prefix or folder prompt terminates the process by SIGINT, leaves the terminal canonical, and writes no configuration.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass

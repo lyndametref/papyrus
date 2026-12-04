@@ -3,47 +3,21 @@
 mod common;
 
 use std::fs;
-use std::io::{Read, Write};
-use std::path::Path;
-use std::process::{Command, ExitStatus, Output, Stdio};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::io::Read;
+use std::process::{Command, Stdio};
 
-use common::TempProject;
+use common::{
+    TempProject, assert_success, config_text, require_script, run, run_at, run_under_pty_chunks,
+    wait_for_exit,
+};
 
-fn run_at(directory: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_papyrus"))
-        .arg("--dir")
-        .arg(directory)
-        .args(args)
-        .output()
-        .expect("papyrus binary runs")
-}
-
-fn run(project: &TempProject, args: &[&str]) -> Output {
-    run_at(project.path(), args)
-}
-
-fn run_in(directory: &Path, args: &[&str]) -> Output {
+fn run_in(directory: &std::path::Path, args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_papyrus"))
         .current_dir(directory)
         .env_remove("PAPYRUS_DIR")
         .args(args)
         .output()
         .expect("papyrus binary runs")
-}
-
-fn assert_success(output: &Output) {
-    assert_eq!(
-        output.status.code(),
-        Some(0),
-        "stderr: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-}
-
-fn config_text(project: &TempProject) -> String {
-    fs::read_to_string(project.config_path()).expect("configuration file reads")
 }
 
 #[test]
@@ -246,82 +220,13 @@ fn should_exit_1_without_a_partial_tree_when_a_root_escapes() {
     assert!(!project.path().join("decisions").exists());
 }
 
-struct PtyOutput {
-    status: ExitStatus,
-    stdout: Vec<u8>,
-    stderr: Vec<u8>,
-}
-
-fn shell_quote(value: &str) -> String {
-    format!("'{}'", value.replace('\'', "'\\''"))
-}
-
-fn require_script() {
-    assert!(
-        Command::new("script").arg("--version").output().is_ok(),
-        "PTY tests require `script` from util-linux; install it to run them on Linux"
-    );
-}
-
-fn spawn_script(command: &str) -> std::process::Child {
-    Command::new("script")
-        .args(["-q", "-e", "-c", command, "/dev/null"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("script runs")
-}
-
-fn read_all(mut pipe: impl Read + Send + 'static) -> thread::JoinHandle<Vec<u8>> {
-    thread::spawn(move || {
-        let mut buffer = Vec::new();
-        let _ = pipe.read_to_end(&mut buffer);
-        buffer
-    })
-}
-
-fn wait_for_exit(child: &mut std::process::Child) -> ExitStatus {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => return status,
-            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(20)),
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                panic!("pty process did not finish");
-            }
-        }
-    }
-}
-
-fn run_under_pty(project: &TempProject, keys: &[u8]) -> PtyOutput {
-    let command = format!(
-        "stty rows 24 cols 80; exec {} --dir {} init demo",
-        shell_quote(env!("CARGO_BIN_EXE_papyrus")),
-        shell_quote(project.path().to_str().expect("project path is UTF-8")),
-    );
-    let mut child = spawn_script(&command);
-    let mut stdin = child.stdin.take().expect("script stdin is piped");
-    let out_reader = read_all(child.stdout.take().expect("script stdout is piped"));
-    let err_reader = read_all(child.stderr.take().expect("script stderr is piped"));
-    thread::sleep(Duration::from_millis(150));
-    stdin.write_all(keys).expect("pty input is written");
-    drop(stdin);
-    PtyOutput {
-        status: wait_for_exit(&mut child),
-        stdout: out_reader.join().expect("stdout reader finishes"),
-        stderr: err_reader.join().expect("stderr reader finishes"),
-    }
-}
-
 #[cfg(target_os = "linux")]
 #[test]
 fn should_write_the_selection_chosen_in_the_full_screen_selector() {
     require_script();
     let project = TempProject::new();
-    let output = run_under_pty(&project, b"n jj jjjj \x04");
+    let keys = [b"n jj jjjj \x04", &[b'\n'; 12][..]].concat();
+    let output = run_under_pty_chunks(&project, &["init", "demo"], &[&keys]);
     assert!(
         output.status.success(),
         "stderr: {}",
@@ -351,7 +256,7 @@ fn should_write_the_selection_chosen_in_the_full_screen_selector() {
 fn should_interrupt_the_full_screen_selector_without_writing() {
     require_script();
     let project = TempProject::new();
-    let output = run_under_pty(&project, b"\x03");
+    let output = run_under_pty_chunks(&project, &["init", "demo"], &[b"\x03".as_slice()]);
     assert_eq!(output.status.code(), Some(1));
     let combined = [
         String::from_utf8_lossy(&output.stdout),

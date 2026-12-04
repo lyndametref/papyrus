@@ -1,6 +1,6 @@
 //! Papyrus command-line interface.
 
-use std::io::{self, BufReader, IsTerminal};
+use std::io::{self, BufRead, BufReader, IsTerminal};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -10,7 +10,9 @@ use papyrus_core::init::selector::{
     interactive_available,
 };
 use papyrus_core::sanitize::validate_name;
-use papyrus_core::{InitError, InitRequest, InitSelection, initialize_selected};
+use papyrus_core::{
+    InitError, InitRequest, InitSelection, initialize_selected, initialize_selected_prompted,
+};
 
 fn main() -> ExitCode {
     let matches = match command().try_get_matches() {
@@ -68,19 +70,26 @@ fn run_init(root: &ArgMatches, init: &ArgMatches) -> Result<(), InitError> {
         .get_one::<String>("dir")
         .or_else(|| init.get_one::<String>("dir"));
     let project_dir = resolve_project_dir(dir.map(String::as_str))?;
-    let selection = select_record_types(name)?;
-    initialize_selected(
-        InitRequest {
-            project_dir,
-            project_name: name.clone(),
-            force: init.get_flag("force"),
-        },
-        &selection,
-    )
-    .map(|_outcome| ())
+    let stdin_terminal = io::stdin().is_terminal();
+    let mut reader = BufReader::new(io::stdin());
+    let selection = select_record_types(name, &mut reader)?;
+    let request = InitRequest {
+        project_dir,
+        project_name: name.clone(),
+        force: init.get_flag("force"),
+    };
+    if stdin_terminal {
+        let mut out = io::stdout();
+        initialize_selected_prompted(request, &selection, &mut reader, &mut out).map(|_outcome| ())
+    } else {
+        initialize_selected(request, &selection).map(|_outcome| ())
+    }
 }
 
-fn select_record_types(project_name: &str) -> Result<InitSelection, InitError> {
+fn select_record_types(
+    project_name: &str,
+    reader: &mut impl BufRead,
+) -> Result<InitSelection, InitError> {
     validate_name(project_name)
         .map_err(|reason| InitError::Validation(vec![format!("project_name: {reason}")]))?;
     let mut config = papyrus_core::seed::seed_config()
@@ -102,10 +111,8 @@ fn select_record_types(project_name: &str) -> Result<InitSelection, InitError> {
     let stdin_terminal = io::stdin().is_terminal();
     let mut sizes = SttySizeSource;
     let width = usize::from(sizes.size().unwrap_or_default().cols);
-    let mut reader = BufReader::new(io::stdin());
     let mut out = io::stdout();
-    selector::confirm_degraded(&mut state, stdin_terminal, &mut reader, &mut out, width)
-        .map_err(runtime)
+    selector::confirm_degraded(&mut state, stdin_terminal, reader, &mut out, width).map_err(runtime)
 }
 
 fn resolve_project_dir(explicit: Option<&str>) -> Result<PathBuf, InitError> {
