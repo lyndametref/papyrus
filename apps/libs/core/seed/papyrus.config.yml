@@ -1,0 +1,186 @@
+project_name: papyrus
+task_prefix: TASK
+milestone_prefix: MS
+release_prefix: REL
+id_padding: 3
+backlog_directory: backlog/
+decision_directory: decisions/
+doc_directory: docs/
+statuses:
+  - name: ToDo
+    verb: todo
+  - name: In-Progress
+    verb: start
+  - name: Done
+    verb: done
+default_status: ToDo
+document_types:
+  audit:
+    model: simple-record
+    prefix: AUD
+    directory: audits/
+    record_name: Audit
+    plural: Audits
+    statuses:
+      - name: issued
+        verb: issue
+      - name: approved
+        verb: approve
+    default_status: active
+    slots: []
+    field_defaults: {}
+  glossary:
+    model: simple-record
+    prefix: GLO
+    directory: domain-model/glossary/
+    record_name: Glossary Entry
+    plural: Glossary Entries
+    statuses:
+      - name: draft
+        verb: draft
+      - name: verified
+        verb: verify
+    default_status: active
+    slots: []
+    fields:
+      - key: definition
+        heading: Definition
+        kind: multiline
+        required: true
+    field_defaults: {}
+  nfr:
+    model: simple-record
+    prefix: NFR
+    directory: requirements/non-functional/
+    record_name: Non-Functional Requirement
+    plural: Non-Functional Requirements
+    statuses:
+      - name: draft
+        verb: draft
+      - name: verified
+        verb: verify
+    default_status: active
+    slots: []
+    fields:
+      - key: description
+        heading: Description
+        kind: multiline
+        required: true
+      - key: rationale
+        heading: Rationale
+        kind: multiline
+        required: true
+      - key: verification_method
+        heading: Verification Method
+        kind: multiline
+        required: true
+    field_defaults: {}
+  req:
+    model: simple-record
+    prefix: REQ
+    directory: requirements/business/
+    record_name: Requirement
+    plural: Requirements
+    statuses:
+      - name: draft
+        verb: draft
+      - name: verified
+        verb: verify
+    default_status: active
+    slots: []
+    fields:
+      - key: user_story
+        heading: User Story
+        kind: multiline
+        required: true
+      - key: description
+        heading: Description
+        kind: multiline
+        required: true
+      - key: acceptance_criteria
+        heading: Acceptance Criteria
+        kind: list
+        required: true
+      - key: open_questions
+        heading: Open Questions
+        kind: multiline
+        required: false
+    field_defaults: {}
+  tech-spec:
+    model: simple-record
+    prefix: TECH
+    directory: specs/
+    record_name: Technical Specification
+    plural: Technical Specifications
+    statuses:
+      - name: draft
+        verb: draft
+      - name: verified
+        verb: verify
+    default_status: active
+    slots: []
+    field_defaults: {}
+  test-case:
+    model: simple-record
+    prefix: TC
+    directory: test-cases/
+    record_name: Test Case
+    plural: Test Cases
+    statuses:
+      - name: draft
+        verb: draft
+      - name: verified
+        verb: verify
+    default_status: active
+    slots: []
+    field_defaults: {}
+  ui-mockup:
+    model: formatted-record
+    prefix: MOCK
+    directory: specifications/ui/mockups/
+    record_name: UI Mockup
+    plural: UI Mockups
+    slots: []
+    fields: []
+    field_defaults: {}
+  release-reports:
+    model: simple-record
+    prefix: RELR
+    directory: release-reports/
+    record_name: Release Report
+    plural: Release Reports
+    statuses:
+      - name: draft
+        verb: draft
+      - name: issued
+        verb: issue
+    default_status: draft
+    slots: []
+    field_defaults: {}
+  request:
+    model: simple-record
+    prefix: RE
+    directory: requests/
+    record_name: Request
+    plural: Requests
+    statuses:
+      - name: open
+        verb: open
+      - name: parked
+        verb: park
+      - name: in-progress
+        verb: start
+      - name: closed
+        verb: close
+      - name: rejected
+        verb: reject
+    default_status: open
+    slots: []
+    field_defaults: {}
+decision_types:
+  adr:
+    prefix: ADR
+    directory: adr
+  bdr:
+    prefix: BDR
+    directory: bdr
