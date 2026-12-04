@@ -1,9 +1,12 @@
-//! Shared fixture for the CLI integration tests.
+//! Shared fixture and process helpers for the CLI integration tests.
 
 use std::fs;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(0);
 
@@ -49,5 +52,124 @@ impl Default for TempProject {
 impl Drop for TempProject {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.path);
+    }
+}
+
+/// Runs the binary against an explicit project directory.
+pub fn run_at(directory: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_papyrus"))
+        .arg("--dir")
+        .arg(directory)
+        .args(args)
+        .output()
+        .expect("papyrus binary runs")
+}
+
+/// Runs the binary against a temporary project.
+pub fn run(project: &TempProject, args: &[&str]) -> Output {
+    run_at(project.path(), args)
+}
+
+/// Asserts that a command exited successfully.
+pub fn assert_success(output: &Output) {
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// Reads the written configuration.
+pub fn config_text(project: &TempProject) -> String {
+    fs::read_to_string(project.config_path()).expect("configuration file reads")
+}
+
+/// The captured result of a pseudo-terminal run.
+pub struct PtyOutput {
+    /// Status reported by `script`.
+    pub status: ExitStatus,
+    /// Everything written to the terminal.
+    pub stdout: Vec<u8>,
+    /// Everything written to standard error.
+    pub stderr: Vec<u8>,
+}
+
+fn shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+/// Skips a PTY test when `script` is unavailable.
+pub fn require_script() {
+    assert!(
+        Command::new("script").arg("--version").output().is_ok(),
+        "PTY tests require `script` from util-linux; install it to run them on Linux"
+    );
+}
+
+fn spawn_script(command: &str) -> Child {
+    Command::new("script")
+        .args(["-q", "-e", "-c", command, "/dev/null"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("script runs")
+}
+
+fn read_all(mut pipe: impl Read + Send + 'static) -> thread::JoinHandle<Vec<u8>> {
+    thread::spawn(move || {
+        let mut buffer = Vec::new();
+        let _ = pipe.read_to_end(&mut buffer);
+        buffer
+    })
+}
+
+/// Waits for a child process, failing when it does not finish in time.
+pub fn wait_for_exit(child: &mut Child) -> ExitStatus {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return status,
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(20)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                panic!("pty process did not finish");
+            }
+        }
+    }
+}
+
+/// Runs the binary under a pseudo-terminal, writing each chunk after a delay.
+pub fn run_under_pty_chunks(project: &TempProject, args: &[&str], chunks: &[&[u8]]) -> PtyOutput {
+    let arguments = args
+        .iter()
+        .map(|argument| shell_quote(argument))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let command = format!(
+        "stty rows 24 cols 80; exec {} --dir {} {}",
+        shell_quote(env!("CARGO_BIN_EXE_papyrus")),
+        shell_quote(project.path().to_str().expect("project path is UTF-8")),
+        arguments,
+    );
+    let mut child = spawn_script(&command);
+    let mut stdin = child.stdin.take().expect("script stdin is piped");
+    let out_reader = read_all(child.stdout.take().expect("script stdout is piped"));
+    let err_reader = read_all(child.stderr.take().expect("script stderr is piped"));
+    thread::sleep(Duration::from_millis(150));
+    for (index, chunk) in chunks.iter().enumerate() {
+        if index > 0 {
+            thread::sleep(Duration::from_millis(500));
+        }
+        stdin.write_all(chunk).expect("pty input is written");
+        stdin.flush().expect("pty input is flushed");
+    }
+    drop(stdin);
+    PtyOutput {
+        status: wait_for_exit(&mut child),
+        stdout: out_reader.join().expect("stdout reader finishes"),
+        stderr: err_reader.join().expect("stderr reader finishes"),
     }
 }

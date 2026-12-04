@@ -11,4 +11,7 @@ pub mod validation;
 pub(crate) mod test_support;
 
 pub use error::InitError;
-pub use init::{InitOutcome, InitRequest, InitSelection, initialize, initialize_selected};
+pub use init::{
+    InitOutcome, InitRequest, InitSelection, initialize, initialize_selected,
+    initialize_selected_prompted,
+};

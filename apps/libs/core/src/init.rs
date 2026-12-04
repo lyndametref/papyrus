@@ -1,24 +1,22 @@
 //! Project initialization: interactive record-type selection and the write path.
 
 mod preflight;
+mod prompt;
 mod selection;
 pub mod selector;
+mod write;
 
-use std::fs;
-use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::io::{self, BufRead, Write};
+use std::path::PathBuf;
 
 use crate::error::InitError;
 use crate::model::Config;
-use crate::{seed, validation};
+use crate::seed;
 
 pub use self::selection::InitSelection;
 
 /// Name of the project configuration file.
 pub const CONFIG_FILE_NAME: &str = "papyrus.config.yml";
-
-static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 /// A request to initialize a Papyrus project.
 #[derive(Debug, Clone)]
@@ -73,39 +71,34 @@ pub fn initialize_selected(
     initialize_project(request, Some(selection))
 }
 
+/// Initializes a project with selected types and prompted overrides.
+///
+/// The prompts run before the assembled configuration is validated, and no
+/// directory or file is written when a prompt or validation fails.
+///
+/// # Errors
+///
+/// Returns [`InitError::Validation`] for an invalid configuration,
+/// [`InitError::Conflict`] when the configuration exists without `force`,
+/// [`InitError::Interrupted`] when the prompt input ends, and
+/// [`InitError::Runtime`] for a filesystem or serialization failure.
+pub fn initialize_selected_prompted<R: BufRead, W: Write>(
+    request: InitRequest,
+    selection: &InitSelection,
+    reader: &mut R,
+    out: &mut W,
+) -> Result<InitOutcome, InitError> {
+    let mut configuration = build_configuration(&request.project_name, Some(selection))?;
+    prompt::run(&mut configuration, reader, out).map_err(prompt_error)?;
+    write::persist_configuration(request, configuration)
+}
+
 fn initialize_project(
     request: InitRequest,
     selection: Option<&InitSelection>,
 ) -> Result<InitOutcome, InitError> {
-    let InitRequest {
-        project_dir,
-        project_name,
-        force,
-    } = request;
-    let configuration = build_configuration(&project_name, selection)?;
-    let requested_configuration = project_dir.join(CONFIG_FILE_NAME);
-    if configuration_entry_exists(&requested_configuration) && !force {
-        return Err(InitError::Conflict {
-            path: requested_configuration,
-        });
-    }
-
-    fs::create_dir_all(&project_dir).map_err(runtime)?;
-    let project_dir = fs::canonicalize(&project_dir).map_err(runtime)?;
-    let configuration_path = project_dir.join(CONFIG_FILE_NAME);
-    let layout = preflight::layout_paths(&project_dir, &configuration);
-    preflight::check(&project_dir, &layout, &configuration_path)?;
-    create_layout(&layout)?;
-    write_configuration(&project_dir, &configuration_path, &configuration)?;
-    Ok(InitOutcome {
-        project_dir,
-        configuration,
-        configuration_path,
-    })
-}
-
-fn configuration_entry_exists(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok()
+    let configuration = build_configuration(&request.project_name, selection)?;
+    write::persist_configuration(request, configuration)
 }
 
 fn build_configuration(
@@ -118,8 +111,18 @@ fn build_configuration(
         selection.retain(&mut config);
     }
     config.project_name = project_name.to_owned();
-    validation::validate(&config).map_err(InitError::Validation)?;
     Ok(config)
+}
+
+fn prompt_error(error: io::Error) -> InitError {
+    match error.kind() {
+        io::ErrorKind::UnexpectedEof => InitError::Interrupted,
+        _ => InitError::Runtime(error.to_string()),
+    }
+}
+
+fn runtime(error: io::Error) -> InitError {
+    InitError::Runtime(error.to_string())
 }
 
 /// Rejects a supplied project path that cannot be used.
@@ -140,61 +143,17 @@ pub fn validate_project_path(value: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn create_layout(layout: &[PathBuf]) -> Result<(), InitError> {
-    for path in layout {
-        fs::create_dir_all(path).map_err(runtime)?;
-    }
-    Ok(())
-}
-
-fn write_configuration(project_dir: &Path, path: &Path, config: &Config) -> Result<(), InitError> {
-    let yaml = serde_yaml::to_string(config)
-        .map_err(|error| InitError::Runtime(format!("cannot serialize configuration: {error}")))?;
-    let temporary = temporary_path(project_dir);
-    write_atomically(&temporary, path, yaml.as_bytes())
-}
-
-fn write_atomically(
-    temporary: &Path,
-    destination: &Path,
-    contents: &[u8],
-) -> Result<(), InitError> {
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(temporary)
-        .map_err(runtime)?;
-    let result = file
-        .write_all(contents)
-        .and_then(|()| fs::rename(temporary, destination));
-    drop(file);
-    if result.is_err() {
-        let _ = fs::remove_file(temporary);
-    }
-    result.map_err(runtime)
-}
-
-fn temporary_path(project_dir: &Path) -> PathBuf {
-    let sequence = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-    project_dir.join(format!(
-        ".{CONFIG_FILE_NAME}.{}.{sequence}.tmp",
-        std::process::id()
-    ))
-}
-
-fn runtime(error: std::io::Error) -> InitError {
-    InitError::Runtime(error.to_string())
-}
-
 #[cfg(test)]
 mod tests {
+    use super::write::write_atomically;
     use super::{
         CONFIG_FILE_NAME, InitRequest, InitSelection, initialize, initialize_selected,
-        validate_project_path, write_atomically,
+        initialize_selected_prompted, validate_project_path,
     };
     use crate::error::InitError;
     use crate::test_support::TestDir;
     use std::fs;
+    use std::io::Cursor;
 
     fn request(dir: &TestDir, name: &str) -> InitRequest {
         InitRequest {
@@ -241,6 +200,67 @@ mod tests {
         assert!(dir.path().join("docs/audits").is_dir());
         assert!(!dir.path().join("docs/specs").exists());
         assert!(dir.path().join("decisions").is_dir());
+    }
+
+    #[test]
+    fn should_write_the_prompted_values_when_initialization_is_prompted() {
+        let dir = TestDir::new();
+        let mut selection = InitSelection::none();
+        selection.insert_decision("adr".to_owned());
+        selection.insert_document("audit".to_owned());
+        let input = concat!(
+            "WORK\n",
+            "\n",
+            "\n",
+            "AD\n",
+            "architecture\n",
+            "AUDIT\n",
+            "checks/\n",
+            "work/\n",
+            "decisions/\n",
+            "documentation/\n",
+        );
+        let mut reader = Cursor::new(input.as_bytes().to_vec());
+        let mut out = Vec::new();
+        let outcome =
+            initialize_selected_prompted(request(&dir, "demo"), &selection, &mut reader, &mut out)
+                .expect("prompted init should succeed");
+        assert_eq!(outcome.configuration.task_prefix, "WORK");
+        assert_eq!(outcome.configuration.decision_types["adr"].prefix, "AD");
+        assert_eq!(
+            outcome.configuration.document_types["audit"].directory,
+            "checks/"
+        );
+        assert_eq!(outcome.configuration.backlog_directory, "work/");
+        assert!(dir.path().join("work/tasks").is_dir());
+        assert!(dir.path().join("documentation/checks").is_dir());
+        assert!(dir.path().join("decisions").is_dir());
+        let text =
+            fs::read_to_string(dir.path().join(CONFIG_FILE_NAME)).expect("configuration reads");
+        assert!(text.contains("task_prefix: WORK"), "yaml: {text}");
+        assert!(text.contains("directory: checks/"), "yaml: {text}");
+        let parsed: crate::model::Config =
+            serde_yaml::from_str(&text).expect("configuration parses");
+        crate::validation::validate(&parsed).expect("configuration validates");
+    }
+
+    #[test]
+    fn should_write_nothing_when_the_prompted_configuration_fails_validation() {
+        let dir = TestDir::new();
+        let mut reader = Cursor::new(vec![b'\n'; 6]);
+        let mut out = Vec::new();
+        let error = initialize_selected_prompted(
+            request(&dir, "../escape"),
+            &InitSelection::none(),
+            &mut reader,
+            &mut out,
+        )
+        .expect_err("an invalid project name must fail validation");
+        assert!(matches!(error, InitError::Validation(_)));
+        assert!(!dir.path().join(CONFIG_FILE_NAME).exists());
+        assert!(!dir.path().join("backlog").exists());
+        assert!(!dir.path().join("docs").exists());
+        assert!(!dir.path().join("decisions").exists());
     }
 
     #[test]

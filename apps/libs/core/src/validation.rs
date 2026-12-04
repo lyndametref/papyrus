@@ -13,7 +13,7 @@ use crate::model::Config;
 use crate::sanitize;
 
 use self::document::validate_entry;
-use self::rules::{is_valid_prefix, is_valid_slug, validate_status_pairs};
+use self::rules::{is_valid_slug, validate_status_pairs};
 
 /// Validates a complete configuration document.
 ///
@@ -32,6 +32,15 @@ pub fn validate(config: &Config) -> Result<(), Vec<String>> {
     } else {
         Err(diagnostics)
     }
+}
+
+/// Returns whether a value is a valid identifier prefix.
+///
+/// A prefix is a non-empty value with no whitespace, control character, or
+/// path separator.
+#[must_use]
+pub(crate) fn is_valid_prefix(value: &str) -> bool {
+    rules::is_valid_prefix(value)
 }
 
 fn validate_project(config: &Config, diagnostics: &mut Vec<String>) {
