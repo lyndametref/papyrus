@@ -6,6 +6,18 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(0);
 
+/// Parses the compiled Seed for a unit test.
+pub(crate) fn seed_config() -> crate::model::Config {
+    crate::seed::seed_config().expect("Seed must parse")
+}
+
+/// Parses the compiled Seed with a recognizable display name.
+pub(crate) fn demo_config() -> crate::model::Config {
+    let mut config = seed_config();
+    config.project_name = "Demo".to_owned();
+    config
+}
+
 /// A unique temporary directory removed when dropped.
 pub struct TestDir {
     path: PathBuf,

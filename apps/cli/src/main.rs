@@ -1,10 +1,16 @@
 //! Papyrus command-line interface.
 
+use std::io::{self, BufReader, IsTerminal};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
-use papyrus_core::{InitError, InitRequest, initialize};
+use papyrus_core::init::selector::{
+    self, ByteKeySource, SelectorState, SizeSource, SttySizeSource, SttyTerminalMode,
+    interactive_available,
+};
+use papyrus_core::sanitize::validate_name;
+use papyrus_core::{InitError, InitRequest, InitSelection, initialize_selected};
 
 fn main() -> ExitCode {
     let matches = match command().try_get_matches() {
@@ -62,12 +68,44 @@ fn run_init(root: &ArgMatches, init: &ArgMatches) -> Result<(), InitError> {
         .get_one::<String>("dir")
         .or_else(|| init.get_one::<String>("dir"));
     let project_dir = resolve_project_dir(dir.map(String::as_str))?;
-    initialize(InitRequest {
-        project_dir,
-        project_name: name.clone(),
-        force: init.get_flag("force"),
-    })
+    let selection = select_record_types(name)?;
+    initialize_selected(
+        InitRequest {
+            project_dir,
+            project_name: name.clone(),
+            force: init.get_flag("force"),
+        },
+        &selection,
+    )
     .map(|_outcome| ())
+}
+
+fn select_record_types(project_name: &str) -> Result<InitSelection, InitError> {
+    validate_name(project_name)
+        .map_err(|reason| InitError::Validation(vec![format!("project_name: {reason}")]))?;
+    let mut config = papyrus_core::seed::seed_config()
+        .map_err(|error| InitError::Runtime(format!("compiled Seed is invalid: {error}")))?;
+    config.project_name = project_name.to_owned();
+    let mut state = SelectorState::from_config(&config);
+    let color = std::env::var_os("NO_COLOR").is_none();
+    if interactive_available() {
+        let mut keys = ByteKeySource::new(io::stdin());
+        let mut mode = SttyTerminalMode::new();
+        let mut sizes = SttySizeSource;
+        let mut out = io::stdout();
+        if let Some(selection) = selector::run(
+            &mut state, &mut keys, &mut mode, &mut sizes, &mut out, color,
+        )? {
+            return Ok(selection);
+        }
+    }
+    let stdin_terminal = io::stdin().is_terminal();
+    let mut sizes = SttySizeSource;
+    let width = usize::from(sizes.size().unwrap_or_default().cols);
+    let mut reader = BufReader::new(io::stdin());
+    let mut out = io::stdout();
+    selector::confirm_degraded(&mut state, stdin_terminal, &mut reader, &mut out, width)
+        .map_err(runtime)
 }
 
 fn resolve_project_dir(explicit: Option<&str>) -> Result<PathBuf, InitError> {
@@ -96,6 +134,7 @@ fn report(error: &InitError) {
                 eprintln!("error: {diagnostic}");
             }
         }
+        InitError::Interrupted => eprintln!("{error}"),
         _ => eprintln!("error: {error}"),
     }
 }

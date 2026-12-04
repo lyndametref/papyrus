@@ -1,6 +1,8 @@
-//! The unattended project-initialization path.
+//! Project initialization: interactive record-type selection and the write path.
 
 mod preflight;
+mod selection;
+pub mod selector;
 
 use std::fs;
 use std::io::Write;
@@ -10,6 +12,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::error::InitError;
 use crate::model::Config;
 use crate::{seed, validation};
+
+pub use self::selection::InitSelection;
 
 /// Name of the project configuration file.
 pub const CONFIG_FILE_NAME: &str = "papyrus.config.yml";
@@ -49,12 +53,36 @@ pub struct InitOutcome {
 /// [`InitError::Conflict`] when the configuration exists without `force`, and
 /// [`InitError::Runtime`] for a filesystem or serialization failure.
 pub fn initialize(request: InitRequest) -> Result<InitOutcome, InitError> {
+    initialize_project(request, None)
+}
+
+/// Initializes a project with only the selected document and decision types.
+///
+/// The backlog families are always written and the assembled configuration is
+/// validated before any directory is created or any file is written.
+///
+/// # Errors
+///
+/// Returns [`InitError::Validation`] for an invalid name or configuration,
+/// [`InitError::Conflict`] when the configuration exists without `force`, and
+/// [`InitError::Runtime`] for a filesystem or serialization failure.
+pub fn initialize_selected(
+    request: InitRequest,
+    selection: &InitSelection,
+) -> Result<InitOutcome, InitError> {
+    initialize_project(request, Some(selection))
+}
+
+fn initialize_project(
+    request: InitRequest,
+    selection: Option<&InitSelection>,
+) -> Result<InitOutcome, InitError> {
     let InitRequest {
         project_dir,
         project_name,
         force,
     } = request;
-    let configuration = build_configuration(&project_name)?;
+    let configuration = build_configuration(&project_name, selection)?;
     let requested_configuration = project_dir.join(CONFIG_FILE_NAME);
     if configuration_entry_exists(&requested_configuration) && !force {
         return Err(InitError::Conflict {
@@ -80,9 +108,15 @@ fn configuration_entry_exists(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok()
 }
 
-fn build_configuration(project_name: &str) -> Result<Config, InitError> {
+fn build_configuration(
+    project_name: &str,
+    selection: Option<&InitSelection>,
+) -> Result<Config, InitError> {
     let mut config = seed::seed_config()
         .map_err(|error| InitError::Runtime(format!("compiled Seed is invalid: {error}")))?;
+    if let Some(selection) = selection {
+        selection.retain(&mut config);
+    }
     config.project_name = project_name.to_owned();
     validation::validate(&config).map_err(InitError::Validation)?;
     Ok(config)
@@ -155,7 +189,8 @@ fn runtime(error: std::io::Error) -> InitError {
 #[cfg(test)]
 mod tests {
     use super::{
-        CONFIG_FILE_NAME, InitRequest, initialize, validate_project_path, write_atomically,
+        CONFIG_FILE_NAME, InitRequest, InitSelection, initialize, initialize_selected,
+        validate_project_path, write_atomically,
     };
     use crate::error::InitError;
     use crate::test_support::TestDir;
@@ -181,6 +216,31 @@ mod tests {
         assert!(!dir.path().join("backlog/archive").exists());
         assert_eq!(outcome.configuration.project_name, "demo");
         assert_eq!(outcome.configuration.document_types.len(), 9);
+    }
+
+    #[test]
+    fn should_write_only_the_selected_document_and_decision_types() {
+        let dir = TestDir::new();
+        let mut selection = InitSelection::none();
+        selection.insert_document("audit".to_owned());
+        selection.insert_decision("adr".to_owned());
+        let outcome = initialize_selected(request(&dir, "demo"), &selection)
+            .expect("selected init should succeed");
+        assert!(outcome.configuration.document_types.contains_key("audit"));
+        assert!(
+            !outcome
+                .configuration
+                .document_types
+                .contains_key("glossary")
+        );
+        assert!(outcome.configuration.decision_types.contains_key("adr"));
+        assert!(!outcome.configuration.decision_types.contains_key("bdr"));
+        assert!(dir.path().join("backlog/tasks").is_dir());
+        assert!(dir.path().join("backlog/milestones").is_dir());
+        assert!(dir.path().join("backlog/releases").is_dir());
+        assert!(dir.path().join("docs/audits").is_dir());
+        assert!(!dir.path().join("docs/specs").exists());
+        assert!(dir.path().join("decisions").is_dir());
     }
 
     #[test]

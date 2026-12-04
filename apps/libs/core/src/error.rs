@@ -15,6 +15,8 @@ pub enum InitError {
     Validation(Vec<String>),
     /// The command line is incomplete or malformed.
     Usage(String),
+    /// The user cancelled the interactive walkthrough.
+    Interrupted,
     /// A filesystem or serialization operation failed.
     Runtime(String),
 }
@@ -26,7 +28,7 @@ impl InitError {
         match self {
             Self::Conflict { .. } | Self::Validation(_) => 4,
             Self::Usage(_) => 2,
-            Self::Runtime(_) => 1,
+            Self::Interrupted | Self::Runtime(_) => 1,
         }
     }
 }
@@ -40,9 +42,22 @@ impl fmt::Display for InitError {
                 path.display()
             ),
             Self::Validation(diagnostics) => formatter.write_str(&diagnostics.join("; ")),
+            Self::Interrupted => formatter.write_str("interrupted"),
             Self::Usage(message) | Self::Runtime(message) => formatter.write_str(message),
         }
     }
 }
 
 impl std::error::Error for InitError {}
+
+#[cfg(test)]
+mod tests {
+    use super::InitError;
+
+    #[test]
+    fn should_report_an_interrupt_with_code_one_and_the_interrupted_message() {
+        let error = InitError::Interrupted;
+        assert_eq!(error.exit_code(), 1);
+        assert_eq!(error.to_string(), "interrupted");
+    }
+}
