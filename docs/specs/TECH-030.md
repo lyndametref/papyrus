@@ -2,7 +2,7 @@
 id: TECH-030
 title: "Configuration Management"
 created_date: '2026-11-27T20:35:44Z'
-updated_date: '2026-11-28T12:58:40Z'
+updated_date: '2026-12-04T19:34:44Z'
 labels: []
 references:
   - REQ-001.002
@@ -32,17 +32,22 @@ Covers the `config` command family, the configuration file model, selectors, val
 
 | Key | Type | Rule |
 |---|---|---|
-| `project_name` | string | Project name written by `init` |
+| `project_name` | string | Project name written by `init`; required, no default |
+| `task_prefix` | string | Non-empty identifier prefix; unique across every record type; default `TASK` |
+| `milestone_prefix` | string | Non-empty identifier prefix; unique across every record type; default `MS` |
+| `release_prefix` | string | Non-empty identifier prefix; unique across every record type; default `REL` |
 | `id_padding` | integer | 1 to 6 inclusive; default 3 |
-| `backlog_directory` | relative path | Root folder of the backlog records |
-| `decision_directory` | relative path | Root folder of the decision records |
-| `doc_directory` | relative path | Root folder of the document records |
+| `backlog_directory` | relative path | Root folder of the backlog records; required, no default |
+| `decision_directory` | relative path | Root folder of the decision records; required, no default |
+| `doc_directory` | relative path | Root folder of the document records; required, no default |
+| `statuses` | sequence of name-and-verb pairs | Task workflow statuses; names and verbs unique; `active` and `archived` forbidden; default `ToDo`/`todo`, `In-Progress`/`start`, `Done`/`done` |
+| `default_status` | string | A status name declared in `statuses`; default `ToDo` |
 | `document_types` | map, slug to entry | Document-type entries; absent means none |
 | `decision_types` | map, slug to entry | Decision-type entries; absent means none |
 
 - An entry beneath `document_types` or `decision_types` follows the entry keys and defaults of the record-type specification.
 - An unknown top-level attribute is accepted, ignored, and warned, like any unknown attribute.
-- The key names for the task, milestone, and release prefixes and for the browser host, port, and automatic opening are not yet specified in the requirements; they are omitted from this table until named.
+- The key names for the browser host, port, and automatic opening are not yet specified in the requirements; they are omitted from this table until named.
 
 ## Commands
 
@@ -51,7 +56,7 @@ Covers the `config` command family, the configuration file model, selectors, val
 - `papyrus config set <selector> <value>` changes a declared entry.
 - `papyrus config unset <selector>` removes a key so that its default applies again.
 - `get` and `set` accept exactly one selector.
-- `config get` of an unknown key is a not-found outcome (exit 3).
+- `config get` of a selector that does not resolve to a leaf is a validation outcome (exit 4).
 - `config set` builds the resulting configuration, validates it, and writes only if it is valid. An invalid result is refused and the file is unchanged.
 
 ## Listing Order
@@ -95,7 +100,9 @@ Covers the `config` command family, the configuration file model, selectors, val
 - The configured task statuses are name-and-verb pairs with unique names and unique verbs, and the configured default task status is one of them.
 - A decision type entry declares a `prefix` and a `directory`; presence in the configuration makes the type available.
 - The decision-type slug is the command name, follows the same character and reserved-name rules as a document-type slug, and the status vocabulary is shared by every decision type and is not configurable.
-- A second decision type cannot be added to a project with exactly one type; removing a configured type and changing the prefix of a type that still has decisions are rejected, and no file moves.
+- A type change is accepted only when the resulting configuration places every existing decision record in the folder layout it implies: with exactly one type, decisions sit at the decision root; with two or more, each sits in its type's configured directory (REQ-004.001).
+- Adding the second type while a decision still sits at the decision root, removing a configured type that still has decisions, and changing the prefix of a type that still has decisions are rejected, and no file moves.
+- Removing an empty type, and adding a second type when no decisions exist, are accepted.
 - There is no `enabled` key; presence in the configuration is the only switch.
 
 ## Folder Relocation

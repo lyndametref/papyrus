@@ -2,7 +2,7 @@
 id: TECH-006
 title: "Record Categories, Record Types, and Configuration Validation"
 created_date: '2026-11-27T20:35:36Z'
-updated_date: '2026-11-28T12:58:40Z'
+updated_date: '2026-12-04T19:35:09Z'
 labels: []
 references:
   - REQ-007
@@ -87,12 +87,14 @@ Covers the three record categories, their statuses and lifecycles, the `document
 - Every decision type uses the shared fixed status vocabulary; a status list is not part of the entry.
 - A decision type exists if and only if the configuration declares it.
 - `init` writes the selected decision-type Seed entries fully expanded (REQ-004.001).
+- Folder layout: with exactly one configured type, decisions sit at the decision root; with two or more, each sits in its type's configured directory (REQ-004.001).
 
 | Change | Outcome |
 |---|---|
-| Add a type while at least two types are configured | Accepted; the new type receives its own subfolder and no existing record moves |
-| Add the second type to a project with exactly one type | Rejected with a validation outcome; no file moves |
-| Remove a configured type | Rejected with a validation outcome; no file moves |
+| Add a type while every existing decision already fits the resulting layout | Accepted; the new type receives its own subfolder and no existing record moves |
+| Add the second type while a decision record remains at the decision root | Rejected with a validation outcome; no file moves |
+| Remove a configured type that still has decisions | Rejected with a validation outcome; no file moves |
+| Remove an empty configured type | Accepted; no file moves |
 | Change the prefix of a type that still has decisions | Rejected with a validation outcome; no file moves |
 
 ## Entry Keys
