@@ -2,7 +2,7 @@
 id: TASK-002
 title: "Select record types in the interactive init checklist"
 created_date: '2026-12-04T15:15:19Z'
-updated_date: '2026-12-04T15:15:42Z'
+updated_date: '2026-12-04T17:53:55Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -19,7 +19,7 @@ references:
   - TC-196
   - ADR-001
   - GLO-013
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-001
 dependencies:
@@ -120,3 +120,5 @@ None beyond TASK-001, which provides the Seed expansion, configuration validatio
 - [ ] Ctrl-C in the selector restores the cursor, alternate screen, and terminal mode, exits 1 with the message interrupted, and writes no configuration and creates no directory.
 - [ ] On confirmation, only selected decision and document types are written fully expanded with Seed defaults, all three backlog families are written, and unselected types are absent.
 - [ ] The written configuration matches the selection at confirmation and validates successfully.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass
