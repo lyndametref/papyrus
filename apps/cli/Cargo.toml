@@ -1,0 +1,16 @@
+[package]
+name = "papyrus-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "papyrus"
+path = "src/main.rs"
+
+[dependencies]
+papyrus-core = { workspace = true }
+
+[lints]
+workspace = true

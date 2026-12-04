@@ -1,0 +1,3 @@
+# The build performs no network access (TECH-028).
+[net]
+offline = true

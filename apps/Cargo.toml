@@ -1,0 +1,21 @@
+[workspace]
+resolver = "3"
+members = ["cli", "browser", "libs/core"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+rust-version = "1.99.1"
+
+[workspace.dependencies]
+papyrus-core = { path = "libs/core" }
+
+[profile.release]
+lto = true
+strip = true
+
+[workspace.lints.clippy]
+cognitive_complexity = "warn"
+too_many_lines = "warn"
+too_many_arguments = "warn"

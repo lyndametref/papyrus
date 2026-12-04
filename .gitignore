@@ -1,0 +1,37 @@
+# Build artifacts
+target/
+apps/target/
+**/*.rs.bk
+*.pdb
+
+# Builds / packages
+builds/
+*.deb
+
+# Coverage and profiling
+*.profraw
+*.profdata
+coverage/
+lcov.info
+tarpaulin-report.*
+
+# Tooling and scratch files
+.tmp/
+.opencode-*
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Editors and IDEs
+.idea/
+.vscode/
+*.iml
+*.swp
+*.swo
+*~
+
+# Operating system files
+.DS_Store
+Thumbs.db
