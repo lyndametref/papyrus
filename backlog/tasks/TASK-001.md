@@ -2,7 +2,7 @@
 id: TASK-001
 title: "Initialize a project unattended from the compiled Seed"
 created_date: '2026-12-04T15:14:34Z'
-updated_date: '2026-12-04T15:33:57Z'
+updated_date: '2026-12-04T16:49:23Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -30,7 +30,7 @@ references:
   - TC-050
   - ADR-001
   - GLO-013
-status: In-Progress
+status: Done
 assignee: []
 milestone: MS-001
 dependencies: []
@@ -134,3 +134,5 @@ None. The `apps/` workspace and the three manifests already exist per ADR-001; t
 - [ ] #7 Init succeeds in a non-empty directory, and no pre-existing file other than papyrus.config.yml is modified.
 - [ ] #8 The decision root is created only when at least one decision type is selected; the decision_directory key is always written and no archive folder is created.
 - [ ] #9 The written configuration is UTF-8 YAML and every file init writes is UTF-8 text with no binary content.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass

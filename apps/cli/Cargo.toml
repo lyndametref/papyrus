@@ -10,6 +10,12 @@ name = "papyrus"
 path = "src/main.rs"
 
 [dependencies]
+clap = { version = "4", default-features = false, features = [
+    "std",
+    "help",
+    "usage",
+    "error-context",
+] }
 papyrus-core = { workspace = true }
 
 [lints]
