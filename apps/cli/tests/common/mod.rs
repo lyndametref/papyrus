@@ -85,6 +85,31 @@ pub fn config_text(project: &TempProject) -> String {
     fs::read_to_string(project.config_path()).expect("configuration file reads")
 }
 
+/// Writes a managed decision file with a front-matter identifier.
+// TASK-007: used by the decision and config-set test targets only; remove once
+// the shared helpers are split per test target.
+#[allow(dead_code)]
+pub fn write_decision(project: &TempProject, relative: &str, identifier: &str) -> PathBuf {
+    let path = project.path().join(relative);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).expect("decision folder is created");
+    }
+    fs::write(
+        &path,
+        format!("---\nid: {identifier}\ntitle: Test\n---\n# Test\n"),
+    )
+    .expect("decision file is written");
+    path
+}
+
+/// Returns the captured standard error as UTF-8 text.
+// TASK-007: used by the decision and config-set test targets only; remove once
+// the shared helpers are split per test target.
+#[allow(dead_code)]
+pub fn stderr(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
 /// The captured result of a pseudo-terminal run.
 pub struct PtyOutput {
     /// Status reported by `script`.

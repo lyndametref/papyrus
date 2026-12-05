@@ -2,19 +2,12 @@
 
 use std::fs;
 
-use crate::test_support::{TestDir, write_decision};
+use crate::test_support::{TestDir, write_config, write_decision};
 
 use super::{ConfigError, LoadMode, LoadedConfig, load};
 
-const BASE: &str = include_str!("../../../../test-fixtures/config/base.yml");
 const DEFAULT_LEAVES: &str = include_str!("../../../../test-fixtures/config/default-leaves.txt");
 const UNKNOWN_KIND: &str = include_str!("../../../../test-fixtures/config/unknown-kind.yml");
-
-fn write_config(dir: &TestDir, body: &str) -> std::path::PathBuf {
-    let path = dir.path().join("papyrus.config.yml");
-    fs::write(&path, format!("{BASE}{body}")).expect("configuration is written");
-    path
-}
 
 fn position(lines: &[String], needle: &str) -> usize {
     lines

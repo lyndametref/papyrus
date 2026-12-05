@@ -6,6 +6,7 @@ pub mod init;
 pub mod model;
 pub mod sanitize;
 pub mod seed;
+mod storage;
 pub mod validation;
 
 #[cfg(test)]

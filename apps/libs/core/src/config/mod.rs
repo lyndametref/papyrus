@@ -5,9 +5,12 @@ mod defaults;
 mod list;
 mod selector;
 mod unknown;
+mod write;
 
 #[cfg(test)]
 mod registry_tests;
+#[cfg(test)]
+mod set_tests;
 #[cfg(test)]
 mod tests;
 
@@ -134,6 +137,54 @@ impl LoadedConfig {
         let value = selector::resolve(&self.effective, &self.source, selector)?;
         serde_json::to_string(&value).map_err(|error| ConfigError::Serialization(error.to_string()))
     }
+
+    /// Sets one scalar leaf, validates the resulting configuration, and writes it.
+    ///
+    /// The source document is preserved apart from the addressed key, so
+    /// unknown attributes and untouched keys survive the write. Nothing is
+    /// written when the selector does not resolve, the value is not a scalar,
+    /// or the resulting configuration is invalid.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConfigError::Validation`] when the selector does not resolve
+    /// to a writable leaf, the value cannot be parsed as a scalar, the value
+    /// does not fit the leaf, or the resulting configuration is invalid.
+    /// [`ConfigError::Serialization`] and [`ConfigError::Io`] report a failure
+    /// to encode or write the updated document.
+    pub fn set(
+        &mut self,
+        project_root: &Path,
+        path: &Path,
+        selector: &str,
+        value: &str,
+    ) -> Result<SetOutcome, ConfigError> {
+        write::set(self, project_root, path, selector, value)
+    }
+}
+
+/// The result of setting one configuration leaf.
+#[derive(Debug)]
+pub struct SetOutcome {
+    selector: String,
+    value: serde_json::Value,
+}
+
+impl SetOutcome {
+    /// Returns the outcome as one human-readable `selector: value` line.
+    #[must_use]
+    pub fn line(&self) -> String {
+        format!("{}: {}", self.selector, list::display(&self.value))
+    }
+
+    /// Returns the outcome as a machine-readable JSON object.
+    ///
+    /// # Errors
+    ///
+    /// Returns a serialization error when the value cannot be encoded.
+    pub fn json(&self) -> Result<String, serde_json::Error> {
+        serde_json::to_string(&serde_json::json!({ "path": self.selector, "value": self.value }))
+    }
 }
 
 /// Loads a configuration file for a project and resolves its declared defaults.
@@ -154,15 +205,7 @@ pub fn load(project_root: &Path, path: &Path, mode: LoadMode) -> Result<LoadedCo
     let source = read_source(path)?;
     let effective = effective_from(&source, path)?;
     let warnings = unknown::collect(&effective);
-    let mut diagnostics = crate::validation::validate(&effective)
-        .err()
-        .unwrap_or_default();
-    decisions::validate(&effective, project_root, &mut diagnostics).map_err(|error| {
-        ConfigError::Io(format!(
-            "{}: {error}",
-            project_root.join(&effective.decision_directory).display()
-        ))
-    })?;
+    let diagnostics = validate_effective(&effective, project_root)?;
     if mode == LoadMode::Strict && !diagnostics.is_empty() {
         return Err(ConfigError::Validation(diagnostics));
     }
@@ -171,6 +214,20 @@ pub fn load(project_root: &Path, path: &Path, mode: LoadMode) -> Result<LoadedCo
         effective,
         warnings,
     })
+}
+
+/// Validates an effective configuration and its decision corpus.
+fn validate_effective(effective: &Config, project_root: &Path) -> Result<Vec<String>, ConfigError> {
+    let mut diagnostics = crate::validation::validate(effective)
+        .err()
+        .unwrap_or_default();
+    decisions::validate(effective, project_root, &mut diagnostics).map_err(|error| {
+        ConfigError::Io(format!(
+            "{}: {error}",
+            project_root.join(&effective.decision_directory).display()
+        ))
+    })?;
+    Ok(diagnostics)
 }
 
 fn read_source(path: &Path) -> Result<serde_yaml::Value, ConfigError> {

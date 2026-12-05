@@ -49,7 +49,7 @@ fn validate_project(config: &Config, diagnostics: &mut Vec<String>) {
     }
     if !(1..=6).contains(&config.id_padding) {
         diagnostics.push(format!(
-            "id_padding: {} is outside 1..=6",
+            "id_padding: {} is outside the range 1 to 6",
             config.id_padding
         ));
     }
