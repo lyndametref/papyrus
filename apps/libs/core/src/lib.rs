@@ -1,5 +1,6 @@
 //! Shared core library for Papyrus: configuration model, Seed, and initialization.
 
+pub mod config;
 pub mod error;
 pub mod init;
 pub mod model;

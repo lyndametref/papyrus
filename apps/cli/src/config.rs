@@ -1,0 +1,312 @@
+//! Configuration command family and the startup dispatch gate.
+
+use std::path::{Path, PathBuf};
+
+use clap::{ArgMatches, Command};
+use papyrus_core::config::{ConfigError, LoadMode};
+
+use crate::{CliError, InitError, ProjectDirSource, project_dir_source};
+
+pub(super) fn command() -> Command {
+    Command::new("config")
+        .about("Inspect and edit project configuration")
+        .subcommand(Command::new("list").about("List the effective configuration"))
+}
+
+/// The configuration policy that applies to a dispatched command.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum CommandSurface {
+    /// A repair surface loads the configuration tolerantly.
+    Repair,
+    /// Every other command needs a valid configuration before it starts.
+    Normal,
+}
+
+pub(super) fn command_surface(root: &ArgMatches, name: &str, sub: &ArgMatches) -> CommandSurface {
+    match name {
+        // `check` deliberately reserves its TECH-030 repair surface before the
+        // command is implemented.
+        "config" | "check" => CommandSurface::Repair,
+        // `init --force` replaces an invalid configuration and a missing one is
+        // bootstrapped; plain `init` against an existing configuration must
+        // load it strictly before any init work runs.
+        "init" if init_is_repair(root, sub) => CommandSurface::Repair,
+        _ => CommandSurface::Normal,
+    }
+}
+
+fn init_is_repair(root: &ArgMatches, init: &ArgMatches) -> bool {
+    init.get_flag("force") || !has_configuration(root)
+}
+
+/// Returns whether the dispatch gate can resolve an existing configuration.
+///
+/// `init` writes the project configuration itself and does not read the
+/// `--config` option, so an unresolvable path is treated as a bootstrap.
+fn has_configuration(root: &ArgMatches) -> bool {
+    resolve_config_path(root).is_ok()
+}
+
+pub(super) fn dispatch<F>(
+    root: &ArgMatches,
+    surface: CommandSurface,
+    work: F,
+) -> Result<(), CliError>
+where
+    F: FnOnce() -> Result<(), CliError>,
+{
+    if surface == CommandSurface::Normal {
+        let path = resolve_config_path(root)?;
+        papyrus_core::config::load(&path, LoadMode::Strict)?;
+    }
+    work()
+}
+
+pub(super) fn run_config(root: &ArgMatches, config: &ArgMatches) -> Result<(), CliError> {
+    let Some(("list", _)) = config.subcommand() else {
+        return Err(InitError::Usage("config requires a subcommand".to_owned()).into());
+    };
+    let path = resolve_config_path(root)?;
+    let loaded = papyrus_core::config::load(&path, LoadMode::Tolerant)?;
+    // `--json` shapes the stdout payload only: warnings are diagnostics and
+    // stay plain text on stderr, matching the CLI error report.
+    for warning in loaded.warnings() {
+        eprintln!("warning: unknown attribute {warning}");
+    }
+    if json_requested(root) {
+        let json = loaded
+            .list_json()
+            .map_err(|error| ConfigError::Serialization(error.to_string()))?;
+        println!("{json}");
+    } else {
+        for line in loaded.list_lines() {
+            println!("{line}");
+        }
+    }
+    Ok(())
+}
+
+fn json_requested(root: &ArgMatches) -> bool {
+    root.get_flag("json")
+}
+
+fn resolve_config_path(root: &ArgMatches) -> Result<PathBuf, ConfigError> {
+    let project_dir = resolve_config_project_dir(root)?;
+    let candidate = config_candidate(root, &project_dir);
+    let resolved = canonicalize_config(&candidate)?;
+    if !resolved.starts_with(&project_dir) {
+        return Err(ConfigError::Io(format!(
+            "configuration path {} is outside the project directory {}",
+            resolved.display(),
+            project_dir.display()
+        )));
+    }
+    if !resolved.is_file() {
+        return Err(missing_configuration(&resolved));
+    }
+    Ok(resolved)
+}
+
+fn config_candidate(root: &ArgMatches, project_dir: &Path) -> PathBuf {
+    let explicit = root
+        .get_one::<String>("config")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("PAPYRUS_CONFIG").map(PathBuf::from));
+    match explicit {
+        Some(path) if path.is_absolute() => path,
+        Some(path) => project_dir.join(path),
+        None => project_dir.join(papyrus_core::init::CONFIG_FILE_NAME),
+    }
+}
+
+fn canonicalize_config(candidate: &Path) -> Result<PathBuf, ConfigError> {
+    match std::fs::canonicalize(candidate) {
+        Ok(path) => Ok(path),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Err(missing_configuration(candidate))
+        }
+        Err(error) => Err(ConfigError::Io(format!("{}: {error}", candidate.display()))),
+    }
+}
+
+fn resolve_config_project_dir(root: &ArgMatches) -> Result<PathBuf, ConfigError> {
+    let raw = match project_dir_source(root.get_one::<String>("dir").map(String::as_str))
+        .map_err(config_runtime)?
+    {
+        ProjectDirSource::Explicit(value) => PathBuf::from(value),
+        ProjectDirSource::Environment(value) => PathBuf::from(value),
+        ProjectDirSource::Current(path) => path,
+    };
+    std::fs::canonicalize(&raw)
+        .map_err(|error| ConfigError::Io(format!("{}: {error}", raw.display())))
+}
+
+fn missing_configuration(path: &Path) -> ConfigError {
+    ConfigError::Io(format!(
+        "no configuration at {}; papyrus init creates the configuration",
+        path.display()
+    ))
+}
+
+fn config_runtime(error: std::io::Error) -> ConfigError {
+    ConfigError::Io(error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use clap::ArgMatches;
+    use papyrus_core::config::ConfigError;
+
+    use crate::{CliError, command};
+
+    use super::{CommandSurface, command_surface, dispatch};
+
+    static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+
+    // TASK-004: the dispatch gate is private to the binary, so its unit test
+    // uses an in-crate directory; configuration fixtures live in
+    // `apps/test-fixtures/config/`.
+    struct TestDir {
+        path: PathBuf,
+    }
+
+    impl TestDir {
+        fn new() -> Self {
+            let nanos = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .expect("clock is after the epoch")
+                .as_nanos();
+            let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!(
+                "papyrus-cli-unit-{}-{nanos}-{id}",
+                std::process::id()
+            ));
+            fs::create_dir_all(&path).expect("temporary project is created");
+            Self { path }
+        }
+
+        fn path(&self) -> &Path {
+            &self.path
+        }
+    }
+
+    impl Drop for TestDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.path);
+        }
+    }
+
+    fn config_list_matches(dir: &Path) -> ArgMatches {
+        let config = dir.join("papyrus.config.yml");
+        command()
+            .try_get_matches_from([
+                "papyrus",
+                "--dir",
+                dir.to_str().expect("test path is UTF-8"),
+                "--config",
+                config.to_str().expect("test config path is UTF-8"),
+                "config",
+                "list",
+            ])
+            .expect("test arguments are valid")
+    }
+
+    fn init_matches(dir: &Path, args: &[&str]) -> ArgMatches {
+        let mut argv = vec![
+            "papyrus",
+            "--dir",
+            dir.to_str().expect("test path is UTF-8"),
+            "init",
+        ];
+        argv.extend_from_slice(args);
+        command()
+            .try_get_matches_from(argv)
+            .expect("test arguments are valid")
+    }
+
+    fn surface_of(matches: &ArgMatches) -> CommandSurface {
+        let (name, sub) = matches.subcommand().expect("subcommand exists");
+        command_surface(matches, name, sub)
+    }
+
+    #[test]
+    fn should_fail_closed_before_command_work_for_a_non_repair_command_with_an_invalid_configuration()
+     {
+        let dir = TestDir::new();
+        fs::write(
+            dir.path().join("papyrus.config.yml"),
+            "document_types: {}\n",
+        )
+        .expect("configuration is written");
+        let matches = config_list_matches(dir.path());
+        let error = dispatch(&matches, CommandSurface::Normal, || {
+            panic!("command work must not run")
+        })
+        .expect_err("invalid configuration is rejected");
+        assert_eq!(error.exit_code(), 4);
+        assert!(matches!(
+            error,
+            CliError::Config(ConfigError::Validation(_))
+        ));
+    }
+
+    #[test]
+    fn should_classify_plain_init_as_normal_when_a_configuration_exists() {
+        let dir = TestDir::new();
+        fs::write(dir.path().join("papyrus.config.yml"), "{}\n").expect("configuration is written");
+        let matches = init_matches(dir.path(), &["demo"]);
+        assert!(matches!(surface_of(&matches), CommandSurface::Normal));
+    }
+
+    #[test]
+    fn should_classify_force_init_as_repair_when_a_configuration_exists() {
+        let dir = TestDir::new();
+        fs::write(dir.path().join("papyrus.config.yml"), "{}\n").expect("configuration is written");
+        let matches = init_matches(dir.path(), &["demo", "--force"]);
+        assert!(matches!(surface_of(&matches), CommandSurface::Repair));
+    }
+
+    #[test]
+    fn should_classify_init_as_repair_when_the_configuration_is_absent() {
+        let dir = TestDir::new();
+        let matches = init_matches(dir.path(), &["demo"]);
+        assert!(matches!(surface_of(&matches), CommandSurface::Repair));
+    }
+
+    #[test]
+    fn should_classify_the_config_family_as_repair() {
+        let matches = command()
+            .try_get_matches_from(["papyrus", "config"])
+            .expect("test arguments are valid");
+        assert!(matches!(surface_of(&matches), CommandSurface::Repair));
+    }
+
+    #[test]
+    fn should_classify_config_list_as_repair_and_other_commands_as_normal() {
+        let dir = TestDir::new();
+        let matches = config_list_matches(dir.path());
+        assert!(matches!(surface_of(&matches), CommandSurface::Repair));
+        let (_, sub) = matches.subcommand().expect("config subcommand exists");
+        assert!(matches!(
+            command_surface(&matches, "record", sub),
+            CommandSurface::Normal
+        ));
+    }
+
+    #[test]
+    fn should_classify_check_as_repair() {
+        let matches = command()
+            .try_get_matches_from(["papyrus", "config"])
+            .expect("test arguments are valid");
+        let (_, sub) = matches.subcommand().expect("config subcommand exists");
+        assert!(matches!(
+            command_surface(&matches, "check", sub),
+            CommandSurface::Repair
+        ));
+    }
+}

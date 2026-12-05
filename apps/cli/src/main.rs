@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
+use papyrus_core::config::ConfigError;
 use papyrus_core::init::selector::{
     self, ByteKeySource, SelectorState, SizeSource, SttySizeSource, SttyTerminalMode,
     interactive_available,
@@ -13,6 +14,8 @@ use papyrus_core::sanitize::validate_name;
 use papyrus_core::{
     InitError, InitRequest, InitSelection, initialize_selected, initialize_selected_prompted,
 };
+
+mod config;
 
 fn main() -> ExitCode {
     let matches = match command().try_get_matches() {
@@ -29,9 +32,15 @@ fn main() -> ExitCode {
 }
 
 fn command() -> Command {
-    Command::new("papyrus")
+    global_arguments(Command::new("papyrus"))
         .version(env!("CARGO_PKG_VERSION"))
         .about("Papyrus project and record tooling")
+        .subcommand(init_command())
+        .subcommand(config::command())
+}
+
+fn global_arguments(command: Command) -> Command {
+    command
         .arg(
             Arg::new("dir")
                 .long("dir")
@@ -39,29 +48,50 @@ fn command() -> Command {
                 .help("Project directory")
                 .global(true),
         )
-        .subcommand(
-            Command::new("init")
-                .about("Initialize a Papyrus project")
-                .arg(Arg::new("name").value_name("NAME").required(true))
-                .arg(
-                    Arg::new("force")
-                        .long("force")
-                        .action(ArgAction::SetTrue)
-                        .help("Replace an existing configuration"),
-                ),
+        .arg(
+            Arg::new("config")
+                .long("config")
+                .value_name("PATH")
+                .help("Configuration file")
+                .global(true),
+        )
+        .arg(
+            Arg::new("json")
+                .long("json")
+                .action(ArgAction::SetTrue)
+                .help("Machine-readable JSON output")
+                .global(true),
         )
 }
 
-fn run(matches: &ArgMatches) -> Result<(), InitError> {
-    let Some((name, sub_matches)) = matches.subcommand() else {
-        return Err(InitError::Usage("a command is required".to_owned()));
-    };
-    match name {
-        "init" => run_init(matches, sub_matches),
-        other => Err(InitError::Usage(format!("unknown command {other}"))),
-    }
+fn init_command() -> Command {
+    Command::new("init")
+        .about("Initialize a Papyrus project")
+        .arg(Arg::new("name").value_name("NAME").required(true))
+        .arg(
+            Arg::new("force")
+                .long("force")
+                .action(ArgAction::SetTrue)
+                .help("Replace an existing configuration"),
+        )
 }
 
+fn run(matches: &ArgMatches) -> Result<(), CliError> {
+    let Some((name, sub_matches)) = matches.subcommand() else {
+        return Err(InitError::Usage("a command is required".to_owned()).into());
+    };
+    let surface = config::command_surface(matches, name, sub_matches);
+    config::dispatch(matches, surface, || match name {
+        "init" => run_init(matches, sub_matches).map_err(CliError::from),
+        "config" => config::run_config(matches, sub_matches),
+        other => Err(InitError::Usage(format!("unknown command {other}")).into()),
+    })
+}
+
+/// Runs `init` from `--dir`.
+///
+/// The global `--config` and `--json` options are accepted by the command line
+/// but not consumed here; `init` writes the project configuration itself.
 fn run_init(root: &ArgMatches, init: &ArgMatches) -> Result<(), InitError> {
     let name = init
         .get_one::<String>("name")
@@ -83,6 +113,27 @@ fn run_init(root: &ArgMatches, init: &ArgMatches) -> Result<(), InitError> {
         initialize_selected_prompted(request, &selection, &mut reader, &mut out).map(|_outcome| ())
     } else {
         initialize_selected(request, &selection).map(|_outcome| ())
+    }
+}
+
+/// Where the project directory was selected from.
+enum ProjectDirSource {
+    /// An explicit `--dir` value.
+    Explicit(String),
+    /// The `PAPYRUS_DIR` environment variable.
+    Environment(std::ffi::OsString),
+    /// The process working directory.
+    Current(PathBuf),
+}
+
+/// Resolves the project directory from `--dir`, `PAPYRUS_DIR`, or the working directory.
+fn project_dir_source(explicit: Option<&str>) -> Result<ProjectDirSource, std::io::Error> {
+    match explicit {
+        Some(value) => Ok(ProjectDirSource::Explicit(value.to_owned())),
+        None => match std::env::var_os("PAPYRUS_DIR") {
+            Some(value) => Ok(ProjectDirSource::Environment(value)),
+            None => std::env::current_dir().map(ProjectDirSource::Current),
+        },
     }
 }
 
@@ -116,32 +167,67 @@ fn select_record_types(
 }
 
 fn resolve_project_dir(explicit: Option<&str>) -> Result<PathBuf, InitError> {
-    let raw = match explicit {
-        Some(value) => value.to_owned(),
-        None => match std::env::var_os("PAPYRUS_DIR") {
-            Some(value) => value.into_string().map_err(|_| {
+    match project_dir_source(explicit).map_err(runtime)? {
+        ProjectDirSource::Explicit(value) => validated_project_dir(&value),
+        ProjectDirSource::Environment(value) => {
+            let value = value.into_string().map_err(|_| {
                 InitError::Validation(vec!["--dir: must be valid UTF-8".to_owned()])
-            })?,
-            None => return std::env::current_dir().map_err(runtime),
-        },
-    };
-    papyrus_core::init::validate_project_path(&raw)
+            })?;
+            validated_project_dir(&value)
+        }
+        ProjectDirSource::Current(path) => Ok(path),
+    }
+}
+
+fn validated_project_dir(value: &str) -> Result<PathBuf, InitError> {
+    papyrus_core::init::validate_project_path(value)
         .map_err(|reason| InitError::Validation(vec![format!("--dir: {reason}")]))?;
-    Ok(PathBuf::from(raw))
+    Ok(PathBuf::from(value))
 }
 
 fn runtime(error: std::io::Error) -> InitError {
     InitError::Runtime(error.to_string())
 }
 
-fn report(error: &InitError) {
+/// A command failure with its process exit code.
+enum CliError {
+    /// A project initialization failure.
+    Init(InitError),
+    /// A configuration loading failure.
+    Config(ConfigError),
+}
+
+impl CliError {
+    fn exit_code(&self) -> u8 {
+        match self {
+            Self::Init(error) => error.exit_code(),
+            Self::Config(error) => error.exit_code(),
+        }
+    }
+}
+
+impl From<InitError> for CliError {
+    fn from(error: InitError) -> Self {
+        Self::Init(error)
+    }
+}
+
+impl From<ConfigError> for CliError {
+    fn from(error: ConfigError) -> Self {
+        Self::Config(error)
+    }
+}
+
+fn report(error: &CliError) {
     match error {
-        InitError::Validation(diagnostics) => {
+        CliError::Init(InitError::Validation(diagnostics))
+        | CliError::Config(ConfigError::Validation(diagnostics)) => {
             for diagnostic in diagnostics {
                 eprintln!("error: {diagnostic}");
             }
         }
-        InitError::Interrupted => eprintln!("{error}"),
-        _ => eprintln!("error: {error}"),
+        CliError::Init(InitError::Interrupted) => eprintln!("{}", InitError::Interrupted),
+        CliError::Init(other) => eprintln!("error: {other}"),
+        CliError::Config(other) => eprintln!("error: {other}"),
     }
 }

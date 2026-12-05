@@ -2,7 +2,7 @@
 id: TASK-004
 title: "Load the effective configuration and list it"
 created_date: '2026-12-04T20:53:07Z'
-updated_date: '2026-12-04T20:53:07Z'
+updated_date: '2026-12-05T05:40:53Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -23,7 +23,7 @@ references:
   - TC-118
   - TC-212
   - TC-200
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-002
 dependencies: []
@@ -126,3 +126,5 @@ none
 - [ ] config list loads an invalid configuration tolerantly and still prints the effective values.
 - [ ] A non-repair command started with an invalid configuration fails closed with a validation outcome and exit code 4 before doing command work.
 - [ ] The configuration file is read as UTF-8 YAML and config list writes nothing.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass
