@@ -200,7 +200,7 @@ The loaded skill is authoritative for its procedure, verdict, and report format.
 - Review or verify exactly one scope per pass; never batch unrelated tasks, milestones, or releases.
 - Scope verification delegates testable-executable preparation to `rust-dev` only after scope completeness, code quality, licensing, and security all pass. The subagent builds only; it must not edit source or fix findings.
 - Scope verification delegates closing metric collection to `rust-dev`. Report the returned evidence without rerunning the metric commands.
-- Review and verification are read-only. Release mode may create the verification audit, release report, release record changes, packaging tooling through `rust-dev`, and the release commit and tag as defined by `release`.
+- Review is read-only. Verification may create the accepted audit record and, outside a release run, commit and merge it onto the base branch. Release mode may additionally create the release report, change the release record, build packaging tooling through `rust-dev`, and produce the release commit and tag as defined by `release`.
 - Never edit code, tests, requirements, specifications, task fields, task status, milestone status, or release scope.
 - Rerun the build, tests, formatter check, linter, license check, and security checks. Never accept a reported result on trust.
 - Do not review your own implementation and do not accept the implementer's summary as evidence.

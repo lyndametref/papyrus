@@ -7,7 +7,7 @@ description: Verify a task, milestone, or release scope for project-defined code
 
 Procedure for the `quality-gatekeeper` agent. Verify one scope against the project's own quality, licensing, and security definitions.
 
-The verification is **read-only**: it never fixes code, changes status, approves a release, or modifies managed records. The only permitted write is one accepted verification audit record (step 14).
+The verification is **read-only** on the code and the other managed records: it never fixes code, changes status, or approves a release. Its only writes are the accepted verification audit record (step 14) and the commit and merge of that record (step 15).
 
 Load `papyrus-for-verification` before any Papyrus command.
 
@@ -184,7 +184,7 @@ Group every finding by category (quality, licensing, security) and criticality (
 Ask one focused question: accept the verification, or create correction tasks naming the findings to correct.
 
 - **Accepted** — only when the verdict is `pass`; continue to step 14.
-- **Correction tasks** — list the findings to correct. Do not create the tasks or the audit record; stop and report what the owner must convert into correction tasks.
+- **Correction tasks** — list the findings to correct. Do not create the tasks, the audit record, or the commit; stop and report what the owner must convert into correction tasks.
 - **Not accepted for another reason** — report the reason and stop.
 
 ### 14. Record the accepted verification audit
@@ -197,7 +197,66 @@ After the user accepts a `pass` verdict, create exactly one audit record with `p
 - content: the accepted report — scope, baseline, verdict, findings by category and criticality, executable RC version, metrics, and limitations;
 - status: `issued`.
 
-Record the `AUD` ID in the final report. This is the only permitted write; never edit code, statuses, or other records.
+Record the `AUD` ID in the final report.
+
+### 15. Commit and merge the accepted verification audit
+
+Run this step only after step 14 created the `issued` audit record, the verdict is `pass`, and the user accepted it.
+
+Skip this step when the `release` skill invoked the verification: the release procedure carries the uncommitted audit onto its release branch and commits it there. Record the commit and merge as `deferred to release` and stop.
+
+From the repository root:
+
+1. Confirm the base branch, the baseline, and the working tree:
+
+```bash
+git rev-parse --abbrev-ref HEAD
+git rev-parse HEAD
+git status --short
+```
+
+The verified baseline must be the current `HEAD`. A change that existed before the verification belongs to the user: leave it in the working tree and never stage it. The audit record must be the only path you stage.
+
+2. Create the audit branch from the verified baseline:
+
+```bash
+git switch -c audit/<AUD-ID>
+```
+
+If `audit/<AUD-ID>` already exists, stop and report it.
+
+3. Stage and commit only the audit record:
+
+```bash
+git add <audit record path>
+git commit -m "audit <AUD-ID>: verify <SCOPE-ID>"
+```
+
+4. Merge the audit branch into the base branch:
+
+```bash
+git switch <base-branch>
+git merge audit/<AUD-ID> -m "Merge audit <AUD-ID>"
+```
+
+5. Confirm the result:
+
+```bash
+git log -2 --oneline
+git status --short
+```
+
+The last two commits are the audit commit and its merge commit; the working tree shows only the changes that existed before the verification.
+
+6. Delete the merged audit branch:
+
+```bash
+git branch -d audit/<AUD-ID>
+```
+
+Do not push. On an existing `audit/<AUD-ID>` branch, a failed commit, or a merge conflict: stop, leave the audit branch in place, and report it. Never amend, rebase, force, or reuse a commit or branch that already exists.
+
+Record the audit commit ID and the merge commit ID in the final report. Steps 14 and 15 are the only permitted writes; never edit code, statuses, or other records.
 
 ## Report
 
@@ -219,6 +278,7 @@ Return:
 - **Severity counts**: per category and overall: blocker / high / medium / low.
 - **Decision**: accepted, or correction tasks requested with the findings named.
 - **Audit record**: `AUD` ID and status `issued`, or `not created`.
+- **Audit commit**: audit commit ID and merge commit ID on the base branch, or `deferred to release`.
 - **Limitations**: unavailable tools, unreadable records, unverified controls.
 - **Verdict**: `pass`, `corrections required`, or `blocked`.
 - **Next action**: who must resolve which finding, or `none`.
@@ -239,11 +299,14 @@ Stop and report when:
 - after all prior reviews pass, a milestone or release has no runnable executable for manual testing;
 - the user does not accept the verification or requests correction tasks;
 - the accepted verification audit record cannot be created;
+- the audit branch already exists, or the audit commit or merge fails or conflicts;
 - verification would require editing code, configuration, managed records, or status.
 
 ## Rules
 
-- Read-only except the one accepted audit record: never edit code, tests, manifests, lockfiles, CI, requirements, specifications, test cases, tasks, milestones, releases, or managed files.
+- Read-only except the accepted audit record and its commit and merge: never edit code, tests, manifests, lockfiles, CI, requirements, specifications, test cases, tasks, milestones, releases, or managed files.
+- Never stage, commit, or merge anything other than the audit record; leave pre-existing working-tree changes untouched.
+- Never push, amend, rebase, force, or reuse an existing commit or branch.
 - Never create correction tasks; report the findings so the owning agent can create them.
 - Never reveal secrets or exploit-ready payloads; redact values and report locations.
 - Never accept an implementer's summary as evidence. Rerun the build, tests, formatter, linter, license checker, and security scanner.

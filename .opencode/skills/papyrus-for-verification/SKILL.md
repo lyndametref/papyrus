@@ -17,6 +17,7 @@ Load this skill before any Papyrus command.
 - Never edit Papyrus-managed files directly.
 - Review and verification reads are read-only: never create, edit, archive, or delete records, and never change a record status.
 - The only write is one verification audit record, created only after the user accepts a `pass` verdict.
+- The `verify` skill commits and merges that audit record as a Git operation. That is outside this skill and writes no Papyrus record.
 - Use `--json` whenever parsing IDs, metadata, references, dependencies, or record lists.
 - Read the complete body of every record in scope.
 - Stop and report the exact command and error when a record is missing, ambiguous, or unexpected.
@@ -130,7 +131,7 @@ Rules:
 - Put the full accepted report in `--content`, including scope, baseline, verdict, findings by category and criticality, executable RC version, metrics, and limitations.
 - Set the status to `issued`.
 - Never overwrite an existing audit record. A later accepted verification creates a new record.
-- Audit creation and its `issued` status are the only writes allowed by this skill.
+- Audit creation and its `issued` status are the only Papyrus writes allowed by this skill. The Git commit and merge belong to `verify`.
 
 ## Field semantics
 

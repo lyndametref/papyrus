@@ -56,6 +56,8 @@ Require:
 - the user accepts the verification result;
 - the verification audit is created.
 
+Run the verification as a nested run: `verify` step 15 does not run, so the audit record stays uncommitted for the release branch. Do not commit it here.
+
 If the verdict is `corrections required` or `blocked`, stop. Report the findings and leave correction tasks to the owning agent.
 
 Record the verification `AUD` ID. This is the code audit linked from the release report.
