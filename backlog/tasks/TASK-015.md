@@ -2,7 +2,7 @@
 id: TASK-015
 title: "Restrict the task list to ready tasks"
 created_date: '2026-12-05T20:42:48Z'
-updated_date: '2026-12-05T20:42:48Z'
+updated_date: '2026-12-05T22:56:32Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -17,7 +17,7 @@ references:
   - TC-252
   - TC-253
   - TC-254
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-003
 dependencies:
@@ -109,3 +109,5 @@ The configurable status list and final-status rule from the configuration model 
 - [ ] Readiness is derived when the list is read, and no task record stores a readiness field.
 - [ ] References never affect task readiness.
 - [ ] The ready option combines with the status and label filters, and a task with no blocked_by and a non-final status is ready.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass

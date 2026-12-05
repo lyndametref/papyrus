@@ -9,24 +9,59 @@ pub fn task(
     labels: &[&str],
     assignees: &[&str],
 ) -> String {
-    let mut text = format!(
-        "---\nid: {id}\ntitle: \"{title}\"\nstatus: {status}\ncreated_date: '2026-12-01T10:00:00Z'\nupdated_date: '2026-12-02T11:30:00Z'\n"
-    );
+    let mut text = header(id, title, status);
     if let Some(milestone) = milestone {
         text.push_str(&format!("milestone: {milestone}\n"));
     }
-    if !labels.is_empty() {
-        text.push_str("labels:\n");
-        for label in labels {
-            text.push_str(&format!("  - {label}\n"));
-        }
+    text.push_str(&plain_list("labels", labels));
+    text.push_str(&quoted_list("assignee", assignees));
+    text.push_str(FOOTER);
+    text
+}
+
+/// Builds one task record with `blocked_by` and `references` for readiness fixtures.
+// TASK-015: used by the CLI readiness target only; remove once the fixture is
+// split per test target.
+#[allow(dead_code)]
+pub fn task_with_dependencies(
+    id: &str,
+    title: &str,
+    status: &str,
+    labels: &[&str],
+    blocked_by: &[&str],
+    references: &[&str],
+) -> String {
+    let mut text = header(id, title, status);
+    text.push_str(&plain_list("labels", labels));
+    text.push_str(&plain_list("blocked_by", blocked_by));
+    text.push_str(&plain_list("references", references));
+    text.push_str(FOOTER);
+    text
+}
+
+const FOOTER: &str = "---\n\n## Description\n\nA task.\n";
+
+fn header(id: &str, title: &str, status: &str) -> String {
+    format!(
+        "---\nid: {id}\ntitle: \"{title}\"\nstatus: {status}\ncreated_date: '2026-12-01T10:00:00Z'\nupdated_date: '2026-12-02T11:30:00Z'\n"
+    )
+}
+
+fn plain_list(key: &str, values: &[&str]) -> String {
+    list(key, values, "")
+}
+
+fn quoted_list(key: &str, values: &[&str]) -> String {
+    list(key, values, "\"")
+}
+
+fn list(key: &str, values: &[&str], quote: &str) -> String {
+    if values.is_empty() {
+        return String::new();
     }
-    if !assignees.is_empty() {
-        text.push_str("assignee:\n");
-        for assignee in assignees {
-            text.push_str(&format!("  - \"{assignee}\"\n"));
-        }
+    let mut text = format!("{key}:\n");
+    for value in values {
+        text.push_str(&format!("  - {quote}{value}{quote}\n"));
     }
-    text.push_str("---\n\n## Description\n\nA task.\n");
     text
 }

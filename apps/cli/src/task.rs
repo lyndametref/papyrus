@@ -60,6 +60,12 @@ fn list_command() -> Command {
                 .action(ArgAction::SetTrue)
                 .help("Keep the list open and refresh when records change"),
         )
+        .arg(
+            Arg::new("ready")
+                .long("ready")
+                .action(ArgAction::SetTrue)
+                .help("Show only unfinished tasks whose dependencies are complete"),
+        )
 }
 
 fn view_command() -> Command {
@@ -186,6 +192,9 @@ fn list_options(list: &ArgMatches) -> Result<TaskListOptions, CliError> {
         if let Some(value) = list.get_one::<String>(spec.field.name()) {
             options = options.with_filter(spec.field, value.clone());
         }
+    }
+    if list.get_flag("ready") {
+        options = options.with_ready();
     }
     Ok(options)
 }

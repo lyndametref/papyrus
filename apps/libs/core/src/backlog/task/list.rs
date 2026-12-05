@@ -1,7 +1,7 @@
 //! Loading, filtering, sorting, and rendering the task list.
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use super::Task;
@@ -145,6 +145,7 @@ pub struct TaskListOptions {
     filters: BTreeMap<FilterField, String>,
     sort: Option<SortField>,
     limit: Option<usize>,
+    ready: bool,
 }
 
 impl TaskListOptions {
@@ -169,6 +170,13 @@ impl TaskListOptions {
         self
     }
 
+    /// Restricts the rows to unfinished tasks whose dependencies are complete.
+    #[must_use]
+    pub fn with_ready(mut self) -> Self {
+        self.ready = true;
+        self
+    }
+
     fn filter(&self, field: FilterField) -> Option<&str> {
         self.filters.get(&field).map(String::as_str)
     }
@@ -180,11 +188,137 @@ pub(super) fn load(
     options: &TaskListOptions,
 ) -> Result<Vec<Task>, RecordError> {
     let mut tasks = read_folder(project_root, config, "tasks", Task::parse)?;
-    let release_milestones = match options.filter(FilterField::Release) {
-        Some(release) => Some(milestone::ids_for_release(project_root, config, release)?),
-        None => None,
+    let release_milestones = release_milestones(project_root, config, options)?;
+    let readiness = readiness_index(project_root, config, &tasks, options.ready)?;
+    retain_tasks(
+        &mut tasks,
+        options,
+        release_milestones.as_deref(),
+        readiness.as_ref(),
+    );
+    sort_and_limit(&mut tasks, options);
+    Ok(tasks)
+}
+
+/// Resolves the release filter to the identifiers of its milestones.
+fn release_milestones(
+    project_root: &Path,
+    config: &Config,
+    options: &TaskListOptions,
+) -> Result<Option<Vec<String>>, RecordError> {
+    options
+        .filter(FilterField::Release)
+        .map(|release| milestone::ids_for_release(project_root, config, release))
+        .transpose()
+}
+
+/// The status and dependency edges for every known task, keyed by identifier.
+type TaskNodes = HashMap<String, TaskNode>;
+
+/// One task's status and the identifiers it is blocked by.
+struct TaskNode {
+    status: Option<String>,
+    blocked_by: Vec<String>,
+}
+
+impl TaskNode {
+    fn from_task(task: &Task) -> Self {
+        Self {
+            status: task.status.clone(),
+            blocked_by: task.blocked_by.clone(),
+        }
+    }
+}
+
+/// Everything needed to derive readiness for one task list.
+struct ReadinessIndex {
+    final_status: Option<String>,
+    nodes: TaskNodes,
+    cycles: HashSet<String>,
+}
+
+/// Builds the readiness index, or `None` when the ready flag is unset.
+fn readiness_index(
+    project_root: &Path,
+    config: &Config,
+    active: &[Task],
+    ready: bool,
+) -> Result<Option<ReadinessIndex>, RecordError> {
+    if !ready {
+        return Ok(None);
+    }
+    let nodes = task_nodes(project_root, config, active)?;
+    let cycles = cycle_ids(&nodes);
+    Ok(Some(ReadinessIndex {
+        final_status: config.statuses.last().map(|pair| pair.name.clone()),
+        nodes,
+        cycles,
+    }))
+}
+
+/// Collects active tasks and archived tasks by identifier, preferring active rows.
+fn task_nodes(
+    project_root: &Path,
+    config: &Config,
+    active: &[Task],
+) -> Result<TaskNodes, RecordError> {
+    let mut nodes: TaskNodes = active
+        .iter()
+        .map(|task| (task.id.clone(), TaskNode::from_task(task)))
+        .collect();
+    for task in read_folder(project_root, config, "tasks/archive", Task::parse)? {
+        nodes
+            .entry(task.id.clone())
+            .or_insert_with(|| TaskNode::from_task(&task));
+    }
+    Ok(nodes)
+}
+
+/// Returns the identifiers that are part of at least one `blocked_by` cycle.
+fn cycle_ids(nodes: &TaskNodes) -> HashSet<String> {
+    nodes
+        .keys()
+        .filter(|id| is_in_cycle(nodes, id.as_str()))
+        .cloned()
+        .collect()
+}
+
+/// Returns whether `start` is reachable from itself through `blocked_by` edges.
+fn is_in_cycle(nodes: &TaskNodes, start: &str) -> bool {
+    let Some(node) = nodes.get(start) else {
+        return false;
     };
-    tasks.retain(|task| matches_filter_fields(task, options, release_milestones.as_deref()));
+    let mut pending: Vec<&str> = node.blocked_by.iter().map(String::as_str).collect();
+    let mut visited = HashSet::new();
+    while let Some(current) = pending.pop() {
+        if current == start {
+            return true;
+        }
+        if !visited.insert(current) {
+            continue;
+        }
+        if let Some(next) = nodes.get(current) {
+            pending.extend(next.blocked_by.iter().map(String::as_str));
+        }
+    }
+    false
+}
+
+/// Drops tasks that do not match the filters or, when set, the readiness rule.
+fn retain_tasks(
+    tasks: &mut Vec<Task>,
+    options: &TaskListOptions,
+    release_milestones: Option<&[String]>,
+    readiness: Option<&ReadinessIndex>,
+) {
+    tasks.retain(|task| {
+        matches_filter_fields(task, options, release_milestones)
+            && readiness.is_none_or(|index| is_ready(task, index))
+    });
+}
+
+/// Orders the tasks by identifier and the requested field, then caps the rows.
+fn sort_and_limit(tasks: &mut Vec<Task>, options: &TaskListOptions) {
     tasks.sort_by(|left, right| left.id.cmp(&right.id));
     if let Some(field) = options.sort {
         tasks.sort_by(|left, right| compare(field, left, right));
@@ -192,7 +326,23 @@ pub(super) fn load(
     if let Some(limit) = options.limit {
         tasks.truncate(limit);
     }
-    Ok(tasks)
+}
+
+/// Returns whether `task` is unfinished and every dependency is complete.
+fn is_ready(task: &Task, index: &ReadinessIndex) -> bool {
+    let Some(final_status) = index.final_status.as_deref() else {
+        return false;
+    };
+    if task.status.as_deref() == Some(final_status) || index.cycles.contains(&task.id) {
+        return false;
+    }
+    task.blocked_by.iter().all(|id| {
+        !index.cycles.contains(id)
+            && index
+                .nodes
+                .get(id)
+                .is_some_and(|node| node.status.as_deref() == Some(final_status))
+    })
 }
 
 fn matches_filter_fields(
