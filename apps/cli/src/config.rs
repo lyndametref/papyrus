@@ -78,19 +78,29 @@ fn has_configuration(root: &ArgMatches) -> bool {
     resolve_config_path(root).is_ok()
 }
 
+/// A project directory paired with its strictly loaded configuration.
+pub(super) type LoadedProject = (PathBuf, LoadedConfig);
+
 pub(super) fn dispatch<F>(
     root: &ArgMatches,
     surface: CommandSurface,
     work: F,
 ) -> Result<(), CliError>
 where
-    F: FnOnce() -> Result<(), CliError>,
+    F: FnOnce(Option<LoadedProject>) -> Result<(), CliError>,
 {
-    if surface == CommandSurface::Normal {
-        let (project_dir, path) = resolve_config_path(root)?;
-        papyrus_core::config::load(&project_dir, &path, LoadMode::Strict)?;
-    }
-    work()
+    let loaded = match surface {
+        CommandSurface::Normal => Some(load_strict(root)?),
+        CommandSurface::Repair => None,
+    };
+    work(loaded)
+}
+
+/// Loads the project configuration strictly, returning its project directory.
+pub(super) fn load_strict(root: &ArgMatches) -> Result<LoadedProject, CliError> {
+    let (project_dir, path) = resolve_config_path(root)?;
+    let loaded = papyrus_core::config::load(&project_dir, &path, LoadMode::Strict)?;
+    Ok((project_dir, loaded))
 }
 
 pub(super) fn run_config(root: &ArgMatches, config: &ArgMatches) -> Result<(), CliError> {
@@ -342,7 +352,7 @@ mod tests {
         )
         .expect("configuration is written");
         let matches = config_list_matches(dir.path());
-        let error = dispatch(&matches, CommandSurface::Normal, || {
+        let error = dispatch(&matches, CommandSurface::Normal, |_| {
             panic!("command work must not run")
         })
         .expect_err("invalid configuration is rejected");
