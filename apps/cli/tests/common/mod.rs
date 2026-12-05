@@ -80,6 +80,42 @@ pub fn assert_success(output: &Output) {
     );
 }
 
+/// Writes a fixture file under the project directory.
+pub fn write_file(project: &TempProject, relative: &str, contents: &str) {
+    let path = project.path().join(relative);
+    fs::create_dir_all(path.parent().expect("fixture has a parent"))
+        .expect("fixture folder is created");
+    fs::write(path, contents).expect("fixture file is written");
+}
+
+/// Returns the captured standard output as UTF-8 text.
+pub fn stdout(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+/// Parses the captured standard output as a JSON value.
+pub fn json_stdout(output: &Output) -> serde_json::Value {
+    serde_json::from_str(stdout(output).trim()).expect("output is json")
+}
+
+/// Asserts that `text` contains every `expected` fragment.
+pub fn assert_contains_all(text: &str, expected: &[&str]) {
+    for fragment in expected {
+        assert!(text.contains(fragment), "missing {fragment:?} in {text}");
+    }
+}
+
+/// Asserts the labels, references, and dates shared by the full view fixtures.
+pub fn assert_shared_view_fields(value: &serde_json::Value) {
+    assert_eq!(value["labels"], serde_json::json!(["alpha", "beta"]));
+    assert_eq!(
+        value["references"],
+        serde_json::json!(["REQ-002.002", "TECH-032"])
+    );
+    assert_eq!(value["created_date"], "2026-12-01T10:00:00Z");
+    assert_eq!(value["updated_date"], "2026-12-02T11:30:00Z");
+}
+
 /// Reads the written configuration.
 pub fn config_text(project: &TempProject) -> String {
     fs::read_to_string(project.config_path()).expect("configuration file reads")

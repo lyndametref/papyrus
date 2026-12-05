@@ -3,10 +3,11 @@
 use std::path::Path;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
-use papyrus_core::backlog::task::{OutputFormat, Task, ViewMode, is_task_identifier};
+use papyrus_core::backlog::record::is_identifier;
+use papyrus_core::backlog::task::Task;
 use papyrus_core::model::Config;
 
-use crate::{CliError, InitError, config};
+use crate::{CliError, InitError, config, view};
 
 pub(super) fn command() -> Command {
     Command::new("task")
@@ -45,8 +46,8 @@ pub(super) fn run_task(
 ) -> Result<(), CliError> {
     let (project_dir, loaded) =
         loaded.expect("task is a normal surface; the dispatch gate loads its configuration");
-    if let Some(("view", view)) = task.subcommand() {
-        let id = view
+    if let Some(("view", view_matches)) = task.subcommand() {
+        let id = view_matches
             .get_one::<String>("id")
             .ok_or_else(|| InitError::Usage("task view requires an identifier".to_owned()))?;
         return render(
@@ -54,13 +55,13 @@ pub(super) fn run_task(
             &project_dir,
             loaded.effective(),
             id,
-            view.get_flag("ac"),
+            view_matches.get_flag("ac"),
         );
     }
     let id = task
         .get_one::<String>("id")
         .ok_or_else(|| InitError::Usage("task requires a command or an identifier".to_owned()))?;
-    if !is_task_identifier(id, &loaded.effective().task_prefix) {
+    if !is_identifier(id, &loaded.effective().task_prefix) {
         return Err(InitError::Usage(format!("{id} is not a task identifier")).into());
     }
     render(root, &project_dir, loaded.effective(), id, false)
@@ -74,16 +75,9 @@ fn render(
     acceptance_criteria: bool,
 ) -> Result<(), CliError> {
     let task = Task::load(project_dir, config, id)?;
-    let mode = if acceptance_criteria {
-        ViewMode::AcceptanceCriteria
-    } else {
-        ViewMode::Full
-    };
-    let format = if root.get_flag("json") {
-        OutputFormat::Json
-    } else {
-        OutputFormat::PlainText
-    };
-    println!("{}", task.render(mode, format)?);
+    println!(
+        "{}",
+        task.render(view::mode(acceptance_criteria), view::format(root))?
+    );
     Ok(())
 }

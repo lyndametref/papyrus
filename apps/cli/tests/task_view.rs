@@ -4,9 +4,9 @@
 #[allow(dead_code)]
 mod common;
 
-use std::fs;
-
-use common::{TempProject, assert_success, run};
+use common::{
+    TempProject, assert_contains_all, assert_success, json_stdout, run, stdout, write_file,
+};
 
 const FULL_TASK: &str = include_str!("../../test-fixtures/task/full-task.md");
 
@@ -52,17 +52,6 @@ fn initialized() -> TempProject {
     project
 }
 
-fn write_file(project: &TempProject, relative: &str, contents: &str) {
-    let path = project.path().join(relative);
-    fs::create_dir_all(path.parent().expect("fixture has a parent"))
-        .expect("fixture folder is created");
-    fs::write(path, contents).expect("fixture file is written");
-}
-
-fn stdout(output: &std::process::Output) -> String {
-    String::from_utf8_lossy(&output.stdout).into_owned()
-}
-
 #[test]
 fn should_show_every_documented_task_field_and_match_the_shorthand() {
     let project = initialized();
@@ -77,24 +66,25 @@ fn should_show_every_documented_task_field_and_match_the_shorthand() {
     assert_eq!(explicit.stdout, shorthand.stdout);
 
     let text = stdout(&explicit);
-    for expected in [
-        "TASK-001: Full task",
-        "Status: In-Progress",
-        "Description:",
-        "A described task.",
-        "Acceptance criteria:",
-        "1. first criterion",
-        "2. second criterion",
-        "Milestone: MS-001",
-        "Assignees: @alice, @bob",
-        "Labels: alpha, beta",
-        "References: REQ-001, TECH-001",
-        "Blocked by: TASK-002",
-        "Created: 2026-12-01T10:00:00Z",
-        "Updated: 2026-12-02T11:30:00Z",
-    ] {
-        assert!(text.contains(expected), "missing {expected:?} in {text}");
-    }
+    assert_contains_all(
+        &text,
+        &[
+            "TASK-001: Full task",
+            "Status: In-Progress",
+            "Description:",
+            "A described task.",
+            "Acceptance criteria:",
+            "1. first criterion",
+            "2. second criterion",
+            "Milestone: MS-001",
+            "Assignees: @alice, @bob",
+            "Labels: alpha, beta",
+            "References: REQ-001, TECH-001",
+            "Blocked by: TASK-002",
+            "Created: 2026-12-01T10:00:00Z",
+            "Updated: 2026-12-02T11:30:00Z",
+        ],
+    );
 }
 
 #[test]
@@ -132,8 +122,7 @@ fn should_show_only_the_identifier_title_and_numbered_criteria_for_ac() {
 
     let json = run(&project, &["task", "view", "TASK-001", "--ac", "--json"]);
     assert_success(&json);
-    let value: serde_json::Value =
-        serde_json::from_str(stdout(&json).trim()).expect("ac output is json");
+    let value = json_stdout(&json);
     assert_eq!(
         value,
         serde_json::json!({
@@ -166,16 +155,17 @@ fn should_parse_at_prefixed_assignees_and_retain_the_stored_metadata() {
     let output = run(&project, &["task", "view", "TASK-144"]);
     assert_success(&output);
     let text = stdout(&output);
-    for expected in [
-        "TASK-144: At assignees",
-        "Status: In-Progress",
-        "Assignees: @alice, @bob",
-        "Milestone: MS-001",
-        "Labels: ops",
-        "Blocked by: TASK-001",
-    ] {
-        assert!(text.contains(expected), "missing {expected:?} in {text}");
-    }
+    assert_contains_all(
+        &text,
+        &[
+            "TASK-144: At assignees",
+            "Status: In-Progress",
+            "Assignees: @alice, @bob",
+            "Milestone: MS-001",
+            "Labels: ops",
+            "Blocked by: TASK-001",
+        ],
+    );
 }
 
 #[test]
@@ -212,8 +202,7 @@ fn should_render_the_full_task_as_json_values() {
 
     let output = run(&project, &["task", "view", "TASK-001", "--json"]);
     assert_success(&output);
-    let value: serde_json::Value =
-        serde_json::from_str(stdout(&output).trim()).expect("full output is json");
+    let value = json_stdout(&output);
     assert_eq!(value["id"], "TASK-001");
     assert_eq!(value["title"], "Full task");
     assert_eq!(value["status"], "In-Progress");

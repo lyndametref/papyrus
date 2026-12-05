@@ -1,9 +1,10 @@
 use std::fs;
 
+use crate::backlog::record::RecordError;
 use crate::model::Config;
-use crate::test_support::{TestDir, demo_config};
+use crate::test_support::{TestDir, assert_json, demo_config};
 
-use super::{OutputFormat, Task, TaskError, ViewMode};
+use super::{OutputFormat, Task, ViewMode};
 
 const FULL_TASK: &str = include_str!("../../../../../test-fixtures/task/full-task.md");
 
@@ -84,7 +85,7 @@ fn should_load_an_archived_task_when_no_active_task_exists() {
 fn should_report_not_found_for_an_absent_task() {
     let dir = TestDir::new();
     let error = Task::load(dir.path(), &demo_config(), "TASK-404").expect_err("absent task");
-    assert!(matches!(&error, TaskError::NotFound(id) if id == "TASK-404"));
+    assert!(matches!(&error, RecordError::NotFound { id, .. } if id == "TASK-404"));
     assert_eq!(error.exit_code(), 3);
 }
 
@@ -93,7 +94,7 @@ fn should_not_load_a_path_that_is_not_a_task_identifier() {
     let dir = TestDir::new();
     fs::write(dir.path().join("ESCAPE.md"), FULL_TASK).expect("outside file is written");
     let error = Task::load(dir.path(), &demo_config(), "../ESCAPE").expect_err("not an identifier");
-    assert!(matches!(&error, TaskError::NotFound(id) if id == "../ESCAPE"));
+    assert!(matches!(&error, RecordError::NotFound { id, .. } if id == "../ESCAPE"));
 }
 
 #[test]
@@ -122,12 +123,8 @@ Updated: 2026-12-02T11:30:00Z"
 
 #[test]
 fn should_render_the_full_task_as_json_values() {
-    let rendered = parsed()
-        .render(ViewMode::Full, OutputFormat::Json)
-        .expect("json renders");
-    let value: serde_json::Value = serde_json::from_str(&rendered).expect("output is json");
-    assert_eq!(
-        value,
+    assert_json(
+        parsed().render(ViewMode::Full, OutputFormat::Json),
         serde_json::json!({
             "id": "TASK-001",
             "title": "Full task",
@@ -141,7 +138,7 @@ fn should_render_the_full_task_as_json_values() {
             "blocked_by": ["TASK-002"],
             "created_date": "2026-12-01T10:00:00Z",
             "updated_date": "2026-12-02T11:30:00Z"
-        })
+        }),
     );
 }
 
@@ -160,17 +157,13 @@ fn should_render_only_the_identifier_title_and_criteria_for_the_ac_projection() 
 
 #[test]
 fn should_render_only_id_title_and_criteria_for_the_ac_json_projection() {
-    let rendered = parsed()
-        .render(ViewMode::AcceptanceCriteria, OutputFormat::Json)
-        .expect("ac json renders");
-    let value: serde_json::Value = serde_json::from_str(&rendered).expect("output is json");
-    assert_eq!(
-        value,
+    assert_json(
+        parsed().render(ViewMode::AcceptanceCriteria, OutputFormat::Json),
         serde_json::json!({
             "id": "TASK-001",
             "title": "Full task",
             "acceptance_criteria": ["first criterion", "second criterion"]
-        })
+        }),
     );
 }
 

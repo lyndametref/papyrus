@@ -2,7 +2,7 @@
 id: TASK-012
 title: "View a milestone and a release with their documented fields"
 created_date: '2026-12-05T20:42:03Z'
-updated_date: '2026-12-05T20:43:36Z'
+updated_date: '2026-12-05T21:53:44Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -21,7 +21,7 @@ references:
   - TC-244
   - TC-245
   - REQ-001.004
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-003
 dependencies:
@@ -117,3 +117,5 @@ The shared record-loading and view-rendering path delivered by TASK-011 is reuse
 - [ ] An archived milestone and an archived release remain viewable with their stored statuses.
 - [ ] The milestone view shows implement values and the numbered acceptance criteria.
 - [ ] Under --json, the milestone and release views carry the record values without console formatting.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass

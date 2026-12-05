@@ -1,0 +1,71 @@
+//! Loading and rendering one milestone record.
+
+mod front_matter;
+mod render;
+
+pub use super::record::{OutputFormat, ViewMode};
+
+#[cfg(test)]
+mod tests;
+
+use std::path::Path;
+
+use super::record::{Criterion, RecordError, load_record};
+use crate::model::Config;
+
+/// One loaded milestone record.
+#[derive(Debug)]
+pub struct Milestone {
+    id: String,
+    title: String,
+    status: Option<String>,
+    description: Option<String>,
+    release: Option<String>,
+    criteria: Vec<Criterion>,
+    implement: Vec<String>,
+    labels: Vec<String>,
+    references: Vec<String>,
+    created_date: Option<String>,
+    updated_date: Option<String>,
+}
+
+impl Milestone {
+    /// Loads an active milestone, falling back to the milestone archive folder.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RecordError::NotFound`] when the identifier is not a milestone
+    /// identifier or neither folder holds it, [`RecordError::Io`] when the file
+    /// cannot be read, and [`RecordError::Parse`] when the file is not a valid
+    /// milestone record.
+    pub fn load(project_root: &Path, config: &Config, id: &str) -> Result<Self, RecordError> {
+        load_record(
+            project_root,
+            config,
+            "milestones",
+            &config.milestone_prefix,
+            "milestone",
+            id,
+            Self::parse,
+        )
+    }
+
+    /// Parses one milestone record and its numbered acceptance criteria.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RecordError::Parse`] when the front-matter block is missing,
+    /// unclosed, or not valid YAML with the required `id` and `title` keys.
+    pub fn parse(text: &str) -> Result<Self, RecordError> {
+        front_matter::parse(text)
+    }
+
+    /// Renders the milestone in the requested mode and encoding.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RecordError::Serialization`] when the JSON encoding fails.
+    pub fn render(&self, mode: ViewMode, format: OutputFormat) -> Result<String, RecordError> {
+        render::render(self, mode, format)
+    }
+}

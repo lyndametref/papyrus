@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
-use papyrus_core::backlog::task::TaskError;
+use papyrus_core::backlog::record::RecordError;
 use papyrus_core::config::ConfigError;
 use papyrus_core::init::selector::{
     self, ByteKeySource, SelectorState, SizeSource, SttySizeSource, SttyTerminalMode,
@@ -17,7 +17,10 @@ use papyrus_core::{
 };
 
 mod config;
+mod milestone;
+mod release;
 mod task;
+mod view;
 
 fn main() -> ExitCode {
     let matches = match command().try_get_matches() {
@@ -40,6 +43,8 @@ fn command() -> Command {
         .subcommand(init_command())
         .subcommand(config::command())
         .subcommand(task::command())
+        .subcommand(milestone::command())
+        .subcommand(release::command())
 }
 
 fn global_arguments(command: Command) -> Command {
@@ -95,6 +100,8 @@ fn run(matches: &ArgMatches) -> Result<(), CliError> {
         "init" => run_init(matches, sub_matches).map_err(CliError::from),
         "config" => config::run_config(matches, sub_matches),
         "task" => task::run_task(matches, sub_matches, loaded),
+        "milestone" => milestone::run_milestone(matches, sub_matches, loaded),
+        "release" => release::run_release(matches, sub_matches, loaded),
         other => Err(InitError::Usage(format!("unknown command {other}")).into()),
     })
 }
@@ -212,7 +219,7 @@ enum CliError {
     /// A configuration loading failure.
     Config(ConfigError),
     /// A backlog record loading or rendering failure.
-    Task(TaskError),
+    Record(RecordError),
 }
 
 impl CliError {
@@ -220,7 +227,7 @@ impl CliError {
         match self {
             Self::Init(error) => error.exit_code(),
             Self::Config(error) => error.exit_code(),
-            Self::Task(error) => error.exit_code(),
+            Self::Record(error) => error.exit_code(),
         }
     }
 }
@@ -237,9 +244,9 @@ impl From<ConfigError> for CliError {
     }
 }
 
-impl From<TaskError> for CliError {
-    fn from(error: TaskError) -> Self {
-        Self::Task(error)
+impl From<RecordError> for CliError {
+    fn from(error: RecordError) -> Self {
+        Self::Record(error)
     }
 }
 
@@ -254,7 +261,7 @@ fn report(error: &CliError) {
         CliError::Init(InitError::Interrupted) => eprintln!("{}", InitError::Interrupted),
         CliError::Init(other) => eprintln!("error: {other}"),
         CliError::Config(other) => eprintln!("error: {other}"),
-        CliError::Task(other) => eprintln!("error: {other}"),
+        CliError::Record(other) => eprintln!("error: {other}"),
     }
 }
 
