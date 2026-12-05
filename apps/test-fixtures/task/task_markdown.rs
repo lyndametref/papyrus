@@ -19,19 +19,23 @@ pub fn task(
     text
 }
 
-/// Builds one task record with `blocked_by` and `references` for readiness fixtures.
-// TASK-015: used by the CLI readiness target only; remove once the fixture is
+/// Builds one task record with optional milestone, `blocked_by`, and `references`.
+// TASK-016: used by the CLI readiness targets only; remove once the fixture is
 // split per test target.
 #[allow(dead_code)]
 pub fn task_with_dependencies(
     id: &str,
     title: &str,
     status: &str,
+    milestone: Option<&str>,
     labels: &[&str],
     blocked_by: &[&str],
     references: &[&str],
 ) -> String {
     let mut text = header(id, title, status);
+    if let Some(milestone) = milestone {
+        text.push_str(&format!("milestone: {milestone}\n"));
+    }
     text.push_str(&plain_list("labels", labels));
     text.push_str(&plain_list("blocked_by", blocked_by));
     text.push_str(&plain_list("references", references));

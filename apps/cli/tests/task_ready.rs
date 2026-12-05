@@ -31,12 +31,12 @@ fn write_dependent(
     blocked_by: &[&str],
     references: &[&str],
 ) {
-    let text = task_with_dependencies(id, id, status, &[], blocked_by, references);
+    let text = task_with_dependencies(id, id, status, None, &[], blocked_by, references);
     write_task(project, id, &text);
 }
 
 fn write_labeled(project: &TempProject, id: &str, status: &str, label: &str, blocked_by: &[&str]) {
-    let text = task_with_dependencies(id, id, status, &[label], blocked_by, &[]);
+    let text = task_with_dependencies(id, id, status, None, &[label], blocked_by, &[]);
     write_task(project, id, &text);
 }
 

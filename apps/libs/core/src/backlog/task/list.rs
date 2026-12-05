@@ -1,12 +1,13 @@
 //! Loading, filtering, sorting, and rendering the task list.
 
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use super::Task;
+use super::readiness::TaskReadiness;
 use crate::backlog::milestone;
-use crate::backlog::record::{OutputFormat, RecordError, encode_json, read_folder};
+use crate::backlog::record::{ListRow, OutputFormat, RecordError, read_folder, render_list};
 use crate::model::Config;
 
 /// A field that filters task list rows.
@@ -189,7 +190,11 @@ pub(super) fn load(
 ) -> Result<Vec<Task>, RecordError> {
     let mut tasks = read_folder(project_root, config, "tasks", Task::parse)?;
     let release_milestones = release_milestones(project_root, config, options)?;
-    let readiness = readiness_index(project_root, config, &tasks, options.ready)?;
+    let readiness = if options.ready {
+        Some(TaskReadiness::new(project_root, config, &tasks)?)
+    } else {
+        None
+    };
     retain_tasks(
         &mut tasks,
         options,
@@ -212,108 +217,16 @@ fn release_milestones(
         .transpose()
 }
 
-/// The status and dependency edges for every known task, keyed by identifier.
-type TaskNodes = HashMap<String, TaskNode>;
-
-/// One task's status and the identifiers it is blocked by.
-struct TaskNode {
-    status: Option<String>,
-    blocked_by: Vec<String>,
-}
-
-impl TaskNode {
-    fn from_task(task: &Task) -> Self {
-        Self {
-            status: task.status.clone(),
-            blocked_by: task.blocked_by.clone(),
-        }
-    }
-}
-
-/// Everything needed to derive readiness for one task list.
-struct ReadinessIndex {
-    final_status: Option<String>,
-    nodes: TaskNodes,
-    cycles: HashSet<String>,
-}
-
-/// Builds the readiness index, or `None` when the ready flag is unset.
-fn readiness_index(
-    project_root: &Path,
-    config: &Config,
-    active: &[Task],
-    ready: bool,
-) -> Result<Option<ReadinessIndex>, RecordError> {
-    if !ready {
-        return Ok(None);
-    }
-    let nodes = task_nodes(project_root, config, active)?;
-    let cycles = cycle_ids(&nodes);
-    Ok(Some(ReadinessIndex {
-        final_status: config.statuses.last().map(|pair| pair.name.clone()),
-        nodes,
-        cycles,
-    }))
-}
-
-/// Collects active tasks and archived tasks by identifier, preferring active rows.
-fn task_nodes(
-    project_root: &Path,
-    config: &Config,
-    active: &[Task],
-) -> Result<TaskNodes, RecordError> {
-    let mut nodes: TaskNodes = active
-        .iter()
-        .map(|task| (task.id.clone(), TaskNode::from_task(task)))
-        .collect();
-    for task in read_folder(project_root, config, "tasks/archive", Task::parse)? {
-        nodes
-            .entry(task.id.clone())
-            .or_insert_with(|| TaskNode::from_task(&task));
-    }
-    Ok(nodes)
-}
-
-/// Returns the identifiers that are part of at least one `blocked_by` cycle.
-fn cycle_ids(nodes: &TaskNodes) -> HashSet<String> {
-    nodes
-        .keys()
-        .filter(|id| is_in_cycle(nodes, id.as_str()))
-        .cloned()
-        .collect()
-}
-
-/// Returns whether `start` is reachable from itself through `blocked_by` edges.
-fn is_in_cycle(nodes: &TaskNodes, start: &str) -> bool {
-    let Some(node) = nodes.get(start) else {
-        return false;
-    };
-    let mut pending: Vec<&str> = node.blocked_by.iter().map(String::as_str).collect();
-    let mut visited = HashSet::new();
-    while let Some(current) = pending.pop() {
-        if current == start {
-            return true;
-        }
-        if !visited.insert(current) {
-            continue;
-        }
-        if let Some(next) = nodes.get(current) {
-            pending.extend(next.blocked_by.iter().map(String::as_str));
-        }
-    }
-    false
-}
-
 /// Drops tasks that do not match the filters or, when set, the readiness rule.
 fn retain_tasks(
     tasks: &mut Vec<Task>,
     options: &TaskListOptions,
     release_milestones: Option<&[String]>,
-    readiness: Option<&ReadinessIndex>,
+    readiness: Option<&TaskReadiness>,
 ) {
     tasks.retain(|task| {
         matches_filter_fields(task, options, release_milestones)
-            && readiness.is_none_or(|index| is_ready(task, index))
+            && readiness.is_none_or(|index| index.is_ready(task))
     });
 }
 
@@ -326,23 +239,6 @@ fn sort_and_limit(tasks: &mut Vec<Task>, options: &TaskListOptions) {
     if let Some(limit) = options.limit {
         tasks.truncate(limit);
     }
-}
-
-/// Returns whether `task` is unfinished and every dependency is complete.
-fn is_ready(task: &Task, index: &ReadinessIndex) -> bool {
-    let Some(final_status) = index.final_status.as_deref() else {
-        return false;
-    };
-    if task.status.as_deref() == Some(final_status) || index.cycles.contains(&task.id) {
-        return false;
-    }
-    task.blocked_by.iter().all(|id| {
-        !index.cycles.contains(id)
-            && index
-                .nodes
-                .get(id)
-                .is_some_and(|node| node.status.as_deref() == Some(final_status))
-    })
 }
 
 fn matches_filter_fields(
@@ -405,27 +301,13 @@ fn sort_key(value: Option<&str>) -> &str {
 }
 
 pub(super) fn render(tasks: &[Task], format: OutputFormat) -> Result<String, RecordError> {
-    match format {
-        OutputFormat::PlainText => Ok(tasks.iter().map(plain_text).collect::<Vec<_>>().join("\n")),
-        OutputFormat::Json => encode_json(serde_json::Value::Array(
-            tasks.iter().map(json_row).collect(),
-        )),
-    }
-}
-
-fn plain_text(task: &Task) -> String {
-    let line = format!("{}: {}", task.id, task.title);
-    if task.labels.is_empty() {
-        line
-    } else {
-        format!("{line} [{}]", task.labels.join(", "))
-    }
-}
-
-fn json_row(task: &Task) -> serde_json::Value {
-    serde_json::json!({
-        "id": task.id,
-        "title": task.title,
-        "labels": task.labels,
-    })
+    let rows = tasks
+        .iter()
+        .map(|task| ListRow {
+            id: &task.id,
+            title: &task.title,
+            labels: &task.labels,
+        })
+        .collect::<Vec<_>>();
+    render_list(&rows, format)
 }

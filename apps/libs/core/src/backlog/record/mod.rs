@@ -6,11 +6,11 @@ mod render;
 
 pub(crate) use body::{criteria, description};
 pub(crate) use front_matter::parse as parse_front_matter;
-pub use render::{OutputFormat, ViewMode};
 pub(crate) use render::{
-    criterion_texts, encode_json, push_criteria, push_dates, push_description, push_labeled,
-    push_numbered_criteria,
+    ListRow, criterion_texts, encode_json, push_criteria, push_dates, push_description,
+    push_labeled, push_numbered_criteria, render_list,
 };
+pub use render::{OutputFormat, ViewMode};
 
 use std::fmt;
 use std::fs;

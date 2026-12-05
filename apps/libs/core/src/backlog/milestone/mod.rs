@@ -1,6 +1,7 @@
 //! Loading and rendering one milestone record.
 
 mod front_matter;
+mod list;
 mod render;
 
 pub use super::record::{OutputFormat, ViewMode};
@@ -67,6 +68,32 @@ impl Milestone {
     /// Returns [`RecordError::Serialization`] when the JSON encoding fails.
     pub fn render(&self, mode: ViewMode, format: OutputFormat) -> Result<String, RecordError> {
         render::render(self, mode, format)
+    }
+
+    /// Loads the active milestones, optionally restricted to ready milestones.
+    ///
+    /// When `ready` is set, only open milestones with at least one non-final
+    /// task whose remaining work can be started are kept.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RecordError::Io`] when a folder or record file cannot be read,
+    /// and [`RecordError::Parse`] when a milestone or task is invalid.
+    pub fn list(
+        project_root: &Path,
+        config: &Config,
+        ready: bool,
+    ) -> Result<Vec<Self>, RecordError> {
+        list::load(project_root, config, ready)
+    }
+
+    /// Renders milestone list rows as plain text or JSON values.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RecordError::Serialization`] when the JSON encoding fails.
+    pub fn render_list(milestones: &[Self], format: OutputFormat) -> Result<String, RecordError> {
+        list::render(milestones, format)
     }
 }
 

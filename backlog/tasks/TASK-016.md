@@ -2,7 +2,7 @@
 id: TASK-016
 title: "List milestones with readiness"
 created_date: '2026-12-05T20:43:01Z'
-updated_date: '2026-12-05T20:43:01Z'
+updated_date: '2026-12-05T23:10:28Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -21,7 +21,7 @@ references:
   - TC-251
   - TC-255
   - TC-256
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-003
 dependencies:
@@ -120,3 +120,5 @@ The task readiness resolver delivered by TASK-015 and the list renderer delivere
 - [ ] An archived milestone is excluded by the ready option.
 - [ ] A missing, unknown, non-task, self-referential, or cyclic blocked_by value on a non-final task makes its milestone not ready.
 - [ ] References never affect milestone readiness.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass

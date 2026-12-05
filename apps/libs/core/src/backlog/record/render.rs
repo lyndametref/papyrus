@@ -62,6 +62,47 @@ pub(crate) fn criterion_texts(criteria: &[Criterion]) -> Vec<&str> {
         .collect()
 }
 
+/// The identifier, title, and labels that every list row shows.
+pub(crate) struct ListRow<'a> {
+    pub(crate) id: &'a str,
+    pub(crate) title: &'a str,
+    pub(crate) labels: &'a [String],
+}
+
+/// Renders list rows as plain text or JSON values.
+pub(crate) fn render_list(
+    rows: &[ListRow<'_>],
+    format: OutputFormat,
+) -> Result<String, RecordError> {
+    match format {
+        OutputFormat::PlainText => Ok(rows
+            .iter()
+            .map(plain_text_row)
+            .collect::<Vec<_>>()
+            .join("\n")),
+        OutputFormat::Json => encode_json(serde_json::Value::Array(
+            rows.iter().map(json_row).collect(),
+        )),
+    }
+}
+
+fn plain_text_row(row: &ListRow<'_>) -> String {
+    let line = format!("{}: {}", row.id, row.title);
+    if row.labels.is_empty() {
+        line
+    } else {
+        format!("{line} [{}]", row.labels.join(", "))
+    }
+}
+
+fn json_row(row: &ListRow<'_>) -> serde_json::Value {
+    serde_json::json!({
+        "id": row.id,
+        "title": row.title,
+        "labels": row.labels,
+    })
+}
+
 /// Encodes a rendered view as a JSON string.
 pub(crate) fn encode_json(value: serde_json::Value) -> Result<String, RecordError> {
     serde_json::to_string(&value).map_err(|error| RecordError::Serialization(error.to_string()))
