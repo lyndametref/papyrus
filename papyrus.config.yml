@@ -63,3 +63,4 @@ document_types:
     default_status: open
 browser_host: 127.0.0.1
 browser_port: 5420
+editor: nano
