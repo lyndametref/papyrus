@@ -56,8 +56,8 @@ where
     F: FnOnce() -> Result<(), CliError>,
 {
     if surface == CommandSurface::Normal {
-        let path = resolve_config_path(root)?;
-        papyrus_core::config::load(&path, LoadMode::Strict)?;
+        let (project_dir, path) = resolve_config_path(root)?;
+        papyrus_core::config::load(&project_dir, &path, LoadMode::Strict)?;
     }
     work()
 }
@@ -66,8 +66,8 @@ pub(super) fn run_config(root: &ArgMatches, config: &ArgMatches) -> Result<(), C
     let Some(("list", _)) = config.subcommand() else {
         return Err(InitError::Usage("config requires a subcommand".to_owned()).into());
     };
-    let path = resolve_config_path(root)?;
-    let loaded = papyrus_core::config::load(&path, LoadMode::Tolerant)?;
+    let (project_dir, path) = resolve_config_path(root)?;
+    let loaded = papyrus_core::config::load(&project_dir, &path, LoadMode::Tolerant)?;
     // `--json` shapes the stdout payload only: warnings are diagnostics and
     // stay plain text on stderr, matching the CLI error report.
     for warning in loaded.warnings() {
@@ -90,7 +90,7 @@ fn json_requested(root: &ArgMatches) -> bool {
     root.get_flag("json")
 }
 
-fn resolve_config_path(root: &ArgMatches) -> Result<PathBuf, ConfigError> {
+fn resolve_config_path(root: &ArgMatches) -> Result<(PathBuf, PathBuf), ConfigError> {
     let project_dir = resolve_config_project_dir(root)?;
     let candidate = config_candidate(root, &project_dir);
     let resolved = canonicalize_config(&candidate)?;
@@ -104,7 +104,7 @@ fn resolve_config_path(root: &ArgMatches) -> Result<PathBuf, ConfigError> {
     if !resolved.is_file() {
         return Err(missing_configuration(&resolved));
     }
-    Ok(resolved)
+    Ok((project_dir, resolved))
 }
 
 fn config_candidate(root: &ArgMatches, project_dir: &Path) -> PathBuf {

@@ -23,6 +23,19 @@ pub struct TestDir {
     path: PathBuf,
 }
 
+/// Writes a managed decision file with a front-matter identifier.
+pub(crate) fn write_decision(dir: &TestDir, relative: &str, identifier: &str) {
+    let path = dir.path().join(relative);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).expect("decision folder must be created");
+    }
+    std::fs::write(
+        path,
+        format!("---\nid: {identifier}\ntitle: Test\n---\n# Test\n"),
+    )
+    .expect("decision file must be written");
+}
+
 impl TestDir {
     /// Creates an empty unique temporary directory.
     #[must_use]
