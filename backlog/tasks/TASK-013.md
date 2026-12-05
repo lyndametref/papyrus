@@ -2,7 +2,7 @@
 id: TASK-013
 title: "List tasks with filters, limit, and sort"
 created_date: '2026-12-05T20:42:27Z'
-updated_date: '2026-12-05T20:43:36Z'
+updated_date: '2026-12-05T22:28:43Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -18,7 +18,7 @@ references:
   - TC-248
   - TC-250
   - TECH-002
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-003
 dependencies:
@@ -115,3 +115,5 @@ The backlog record loading and the plains/JSON renderer delivered by TASK-011 ar
 - [ ] The limit option caps the number of rows and the sort option orders the rows by the named field.
 - [ ] Archived tasks appear in no task list row.
 - [ ] Tasks with @-prefixed assignees are listed with their parsed title and assignee, and the milestone filter includes them.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass

@@ -10,7 +10,7 @@ mod tests;
 
 use std::path::Path;
 
-use super::record::{Criterion, RecordError, load_record};
+use super::record::{Criterion, RecordError, load_record, read_folder};
 use crate::model::Config;
 
 /// One loaded milestone record.
@@ -68,4 +68,24 @@ impl Milestone {
     pub fn render(&self, mode: ViewMode, format: OutputFormat) -> Result<String, RecordError> {
         render::render(self, mode, format)
     }
+}
+
+/// Returns the identifiers of the active milestones assigned to `release`.
+///
+/// # Errors
+///
+/// Returns [`RecordError::Io`] when the milestone folder or a milestone file
+/// cannot be read, and [`RecordError::Parse`] when a milestone is invalid.
+pub(crate) fn ids_for_release(
+    project_root: &Path,
+    config: &Config,
+    release: &str,
+) -> Result<Vec<String>, RecordError> {
+    Ok(
+        read_folder(project_root, config, "milestones", Milestone::parse)?
+            .into_iter()
+            .filter(|milestone| milestone.release.as_deref() == Some(release))
+            .map(|milestone| milestone.id)
+            .collect(),
+    )
 }
