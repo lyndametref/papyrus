@@ -2,7 +2,7 @@
 id: TASK-008
 title: "Unset configuration values and restore defaults"
 created_date: '2026-12-04T20:53:53Z'
-updated_date: '2026-12-04T20:53:53Z'
+updated_date: '2026-12-05T09:57:10Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -13,7 +13,7 @@ references:
   - TECH-006
   - TC-116
   - TC-109
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-002
 dependencies:
@@ -103,3 +103,5 @@ none
 - [ ] config unset validates the resulting configuration and refuses an invalid result with exit code 4 while leaving the file unchanged.
 - [ ] A successful unset preserves every unknown attribute and every untouched key.
 - [ ] config unset accepts exactly one selector, and an unresolvable selector is rejected with a validation outcome.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass

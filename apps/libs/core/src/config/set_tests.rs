@@ -4,18 +4,8 @@ use std::fs;
 
 use crate::test_support::{TestDir, write_config, write_decision};
 
-use super::{ConfigError, LoadMode, load};
-
-const WIDGET: &str = "document_types:\n  widget:\n    prefix: WGT\n    directory: widgets/\n";
-
-fn assert_validation(error: ConfigError) -> Vec<String> {
-    let ConfigError::Validation(diagnostics) = error else {
-        panic!("expected a validation outcome, got {error:?}");
-    };
-    assert_eq!(diagnostics.len(), 1, "diagnostics: {diagnostics:?}");
-    assert_eq!(ConfigError::Validation(diagnostics.clone()).exit_code(), 4);
-    diagnostics
-}
+use super::test_support::{PRESERVED, WIDGET, assert_validation};
+use super::{LoadMode, load};
 
 #[test]
 fn should_materialize_only_the_set_key_and_keep_the_other_defaults() {
@@ -100,20 +90,7 @@ fn should_parse_a_numeric_value_as_a_yaml_scalar() {
 #[test]
 fn should_preserve_unknown_and_untouched_attributes_when_writing() {
     let dir = TestDir::new();
-    let path = write_config(
-        &dir,
-        "\
-unknown_top: 1
-document_types:
-  widget:
-    prefix: WGT
-    directory: widgets/
-    template: x
-  format:
-    prefix: FMT
-    directory: formats/
-",
-    );
+    let path = write_config(&dir, PRESERVED);
     let mut loaded = load(dir.path(), &path, LoadMode::Tolerant).expect("load succeeds");
 
     loaded

@@ -7,7 +7,9 @@ use serde_yaml::{Mapping, Value as YamlValue};
 use crate::model::Config;
 
 use super::list::PathStep;
-use super::{ConfigError, LoadedConfig, SetOutcome, effective_from, selector, validate_effective};
+use super::{
+    ConfigError, ConfigOutcome, LoadedConfig, effective_from, selector, validate_effective,
+};
 
 /// The validated result of applying one scalar change, before it is written.
 struct Change {
@@ -23,14 +25,14 @@ pub(super) fn set(
     path: &Path,
     selector: &str,
     value: &str,
-) -> Result<SetOutcome, ConfigError> {
+) -> Result<ConfigOutcome, ConfigError> {
     let change = plan_change(loaded, project_root, path, selector, value)?;
     // TASK-010 intercepts a folder-valued selector here, after validation and
     // before the generic document write, so relocation precedes persistence.
     write_source(path, &change.source)?;
     loaded.source = change.source;
     loaded.effective = change.effective;
-    Ok(SetOutcome {
+    Ok(ConfigOutcome {
         selector: selector.to_owned(),
         value: change.value,
     })
@@ -72,7 +74,7 @@ fn assigned_source(
 }
 
 /// Resolves and validates the effective configuration of an assigned source.
-fn validated_effective(
+pub(super) fn validated_effective(
     source: &YamlValue,
     path: &Path,
     project_root: &Path,
@@ -87,7 +89,7 @@ fn validated_effective(
 }
 
 /// Serializes the source document and writes it atomically.
-fn write_source(path: &Path, source: &YamlValue) -> Result<(), ConfigError> {
+pub(super) fn write_source(path: &Path, source: &YamlValue) -> Result<(), ConfigError> {
     let yaml = serde_yaml::to_string(source)
         .map_err(|error| ConfigError::Serialization(error.to_string()))?;
     crate::storage::write_file(path, yaml.as_bytes())
@@ -158,7 +160,7 @@ fn assign_index(node: &mut YamlValue, index: usize, rest: &[PathStep], value: Ya
     assign(item, rest, value)
 }
 
-fn child_mut<'a>(mapping: &'a mut Mapping, key: &str) -> Option<&'a mut YamlValue> {
+pub(super) fn child_mut<'a>(mapping: &'a mut Mapping, key: &str) -> Option<&'a mut YamlValue> {
     mapping
         .iter_mut()
         .find_map(|(name, value)| (name.as_str() == Some(key)).then_some(value))
@@ -180,24 +182,15 @@ fn fit_error(selector: &str, error: ConfigError) -> ConfigError {
     }
 }
 
-fn invalid(selector: &str, reason: &str) -> ConfigError {
+pub(super) fn invalid(selector: &str, reason: &str) -> ConfigError {
     ConfigError::Validation(vec![format!("{selector}: {reason}")])
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{PathStep, assign};
+    use super::assign;
+    use crate::config::test_support::path;
     use serde_yaml::Value;
-
-    fn path(steps: &[(&str, Option<usize>)]) -> Vec<PathStep> {
-        steps
-            .iter()
-            .map(|(key, index)| match index {
-                Some(index) => PathStep::Index(*index),
-                None => PathStep::Key((*key).to_owned()),
-            })
-            .collect()
-    }
 
     #[test]
     fn should_insert_a_missing_final_key() {

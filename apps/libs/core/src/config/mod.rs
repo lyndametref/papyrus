@@ -5,6 +5,7 @@ mod defaults;
 mod list;
 mod selector;
 mod unknown;
+mod unset;
 mod write;
 
 #[cfg(test)]
@@ -12,7 +13,11 @@ mod registry_tests;
 #[cfg(test)]
 mod set_tests;
 #[cfg(test)]
+mod test_support;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unset_tests;
 
 use std::fmt;
 use std::path::Path;
@@ -158,19 +163,43 @@ impl LoadedConfig {
         path: &Path,
         selector: &str,
         value: &str,
-    ) -> Result<SetOutcome, ConfigError> {
+    ) -> Result<ConfigOutcome, ConfigError> {
         write::set(self, project_root, path, selector, value)
+    }
+
+    /// Removes one scalar or collection key, validates the result, and writes it.
+    ///
+    /// The source document is preserved apart from the addressed key, so
+    /// unknown attributes and untouched keys survive the write. Removing a
+    /// scalar restores its declared default; removing `statuses` or `slots`
+    /// restores the collection default. Nothing is written when the selector
+    /// does not resolve to a removable key or the resulting configuration is
+    /// invalid.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConfigError::Validation`] when the selector does not resolve
+    /// to a removable scalar or collection key, or the resulting configuration
+    /// is invalid. [`ConfigError::Serialization`] and [`ConfigError::Io`]
+    /// report a failure to encode or write the updated document.
+    pub fn unset(
+        &mut self,
+        project_root: &Path,
+        path: &Path,
+        selector: &str,
+    ) -> Result<ConfigOutcome, ConfigError> {
+        unset::unset(self, project_root, path, selector)
     }
 }
 
-/// The result of setting one configuration leaf.
+/// The result of setting or unsetting one configuration key.
 #[derive(Debug)]
-pub struct SetOutcome {
+pub struct ConfigOutcome {
     selector: String,
     value: serde_json::Value,
 }
 
-impl SetOutcome {
+impl ConfigOutcome {
     /// Returns the outcome as one human-readable `selector: value` line.
     #[must_use]
     pub fn line(&self) -> String {
