@@ -21,6 +21,9 @@ permissions:
     resource: "papyrus nfr *"
     effect: allow
   - action: shell
+    resource: "papyrus test-case *"
+    effect: allow
+  - action: shell
     resource: "papyrus glossary *"
     effect: allow
   - action: read
