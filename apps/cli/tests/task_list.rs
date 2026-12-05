@@ -4,7 +4,11 @@
 #[allow(dead_code)]
 mod common;
 
-use std::process::Output;
+use std::io::{BufRead, BufReader};
+use std::process::{Child, Command, Output, Stdio};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use common::{
     TempProject, assert_contains_all, assert_success, json_stdout, run, stdout, write_file,
@@ -277,4 +281,79 @@ fn should_reject_an_unknown_sort_field_as_a_usage_error() {
     let output = run(&project, &["task", "list", "--sort", "bogus"]);
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty());
+}
+
+fn write_task_atomically(project: &TempProject, id: &str, text: &str) {
+    let folder = project.path().join("backlog/tasks");
+    std::fs::create_dir_all(&folder).expect("task folder is created");
+    let staged = folder.join(format!("{id}.md.staged"));
+    std::fs::write(&staged, text).expect("staged task is written");
+    std::fs::rename(&staged, folder.join(format!("{id}.md"))).expect("staged task is made visible");
+}
+
+fn wait_for_line(receiver: &Receiver<String>, needle: &str) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        assert!(!remaining.is_zero(), "watch output never showed {needle:?}");
+        match receiver.recv_timeout(remaining.min(Duration::from_millis(200))) {
+            Ok(line) if line.contains(needle) => return,
+            Ok(_) | Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => {
+                panic!("watch process ended before {needle:?} appeared")
+            }
+        }
+    }
+}
+
+fn spawn_watch(project: &TempProject) -> (Child, Receiver<String>, thread::JoinHandle<()>) {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_papyrus"))
+        .arg("--dir")
+        .arg(project.path())
+        .args(["task", "list", "--watch"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("watch process starts");
+    let stdout = child.stdout.take().expect("watch stdout is piped");
+    let (sender, receiver) = mpsc::channel();
+    let reader = thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if sender.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    (child, receiver, reader)
+}
+
+#[test]
+fn should_keep_the_list_open_and_show_a_task_created_while_watching() {
+    let project = initialized();
+    write_task(
+        &project,
+        "TASK-001",
+        &task("TASK-001", "First task", "ToDo", None, &[], &[]),
+    );
+
+    let (mut child, receiver, reader) = spawn_watch(&project);
+    wait_for_line(&receiver, "TASK-001: First task");
+
+    write_task_atomically(
+        &project,
+        "TASK-002",
+        &task("TASK-002", "Second task", "ToDo", None, &[], &[]),
+    );
+    wait_for_line(&receiver, "TASK-002: Second task");
+
+    assert!(
+        child
+            .try_wait()
+            .expect("watch status is readable")
+            .is_none(),
+        "the list must stay open after the refresh"
+    );
+    let _ = child.kill();
+    let _ = child.wait();
+    reader.join().expect("watch reader finishes");
 }

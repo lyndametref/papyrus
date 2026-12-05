@@ -2,7 +2,7 @@
 id: TASK-014
 title: "Refresh the task list while watching"
 created_date: '2026-12-05T20:42:35Z'
-updated_date: '2026-12-05T20:42:35Z'
+updated_date: '2026-12-05T22:35:26Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -10,7 +10,7 @@ references:
   - REQ-002.002
   - TECH-033
   - TC-249
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-003
 dependencies:
@@ -87,3 +87,5 @@ The static task list path delivered by TASK-013 is reused.
 - [ ] The watch option keeps the task list open instead of exiting after the first render.
 - [ ] When a new task is created while the watched list remains open, the list refreshes without the user rerunning the command and the new task appears.
 - [ ] The watched list keeps the documented task row content and any active filters, limit, and sort.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass
