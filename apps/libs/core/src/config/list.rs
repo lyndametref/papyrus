@@ -25,10 +25,23 @@ pub(super) const FIELD_KEYS: &[&str] = &[
     "key", "heading", "option", "name", "kind", "required", "verbs", "help", "values",
 ];
 
+/// A field sequence element addressed by both its key and its zero-based index.
+#[derive(Clone)]
+pub(super) struct FieldElement {
+    /// The keyed element path, without a property suffix.
+    pub(super) keyed: String,
+    /// The zero-based indexed element path, without a property suffix.
+    pub(super) indexed: String,
+}
+
 /// One effective configuration leaf.
 pub(super) struct Leaf {
     /// The dotted selector path of the leaf.
     pub(super) selector: String,
+    /// A second addressable spelling of the same leaf, for indexed field access.
+    pub(super) alias: Option<String>,
+    /// The field element this leaf belongs to, for a field leaf.
+    pub(super) element: Option<FieldElement>,
     /// The effective value of the leaf.
     pub(super) value: Value,
 }
@@ -219,9 +232,30 @@ fn role(
     );
 }
 
+/// The keyed and zero-based indexed spellings of one field sequence element.
+struct FieldItem {
+    element: FieldElement,
+}
+
+impl FieldItem {
+    fn push(&self, leaves: &mut Vec<Leaf>, suffix: &str, value: Value) {
+        leaves.push(Leaf {
+            selector: format!("{}{suffix}", self.element.keyed),
+            alias: Some(format!("{}{suffix}", self.element.indexed)),
+            element: Some(self.element.clone()),
+            value,
+        });
+    }
+}
+
 fn fields_at(leaves: &mut Vec<Leaf>, base: &str, fields: &[Field], source: Option<&YamlValue>) {
     for (index, field) in fields.iter().enumerate() {
-        let item = format!("{base}[{}]", field.key);
+        let item = FieldItem {
+            element: FieldElement {
+                keyed: format!("{base}[{}]", field.key),
+                indexed: format!("{base}[{index}]"),
+            },
+        };
         let field_source = field_source_at(source, index);
         for key in ordered_keys(field_source, FIELD_KEYS) {
             let key = key.as_str();
@@ -239,25 +273,27 @@ fn field_source_at(source: Option<&YamlValue>, index: usize) -> Option<&Mapping>
         .and_then(YamlValue::as_mapping)
 }
 
-fn field_scalar(leaves: &mut Vec<Leaf>, item: &str, key: &str, field: &Field) -> bool {
+fn field_scalar(leaves: &mut Vec<Leaf>, item: &FieldItem, key: &str, field: &Field) -> bool {
     match key {
-        "key" => push(leaves, format!("{item}.key"), text(&field.key)),
-        "heading" => optional(leaves, item, "heading", field.heading.as_deref()),
-        "option" => optional(leaves, item, "option", field.option.as_deref()),
-        "name" => optional(leaves, item, "name", field.name.as_deref()),
-        "kind" => push(
-            leaves,
-            format!("{item}.kind"),
-            text(&field.kind.to_string()),
-        ),
-        "required" => push(leaves, format!("{item}.required"), json!(field.required)),
-        "help" => optional(leaves, item, "help", field.help.as_deref()),
+        "key" => item.push(leaves, ".key", text(&field.key)),
+        "heading" => optional_field(leaves, item, "heading", field.heading.as_deref()),
+        "option" => optional_field(leaves, item, "option", field.option.as_deref()),
+        "name" => optional_field(leaves, item, "name", field.name.as_deref()),
+        "kind" => item.push(leaves, ".kind", text(&field.kind.to_string())),
+        "required" => item.push(leaves, ".required", json!(field.required)),
+        "help" => optional_field(leaves, item, "help", field.help.as_deref()),
         _ => return false,
     }
     true
 }
 
-fn field_list(leaves: &mut Vec<Leaf>, item: &str, key: &str, field: &Field) {
+fn optional_field(leaves: &mut Vec<Leaf>, item: &FieldItem, key: &str, value: Option<&str>) {
+    if let Some(value) = value {
+        item.push(leaves, &format!(".{key}"), text(value));
+    }
+}
+
+fn field_list(leaves: &mut Vec<Leaf>, item: &FieldItem, key: &str, field: &Field) {
     match key {
         "verbs" => verbs(leaves, item, field),
         "values" => values(leaves, item, field),
@@ -265,21 +301,17 @@ fn field_list(leaves: &mut Vec<Leaf>, item: &str, key: &str, field: &Field) {
     }
 }
 
-fn verbs(leaves: &mut Vec<Leaf>, item: &str, field: &Field) {
+fn verbs(leaves: &mut Vec<Leaf>, item: &FieldItem, field: &Field) {
     if let Some(verbs) = &field.verbs {
         for (index, verb) in verbs.iter().enumerate() {
-            push(
-                leaves,
-                format!("{item}.verbs[{index}]"),
-                text(&verb.to_string()),
-            );
+            item.push(leaves, &format!(".verbs[{index}]"), text(&verb.to_string()));
         }
     }
 }
 
-fn values(leaves: &mut Vec<Leaf>, item: &str, field: &Field) {
+fn values(leaves: &mut Vec<Leaf>, item: &FieldItem, field: &Field) {
     if let Some(values) = &field.values {
-        push(leaves, format!("{item}.values"), text(&render_yaml(values)));
+        item.push(leaves, ".values", text(&render_yaml(values)));
     }
 }
 
@@ -308,6 +340,8 @@ fn optional(leaves: &mut Vec<Leaf>, base: &str, key: &str, value: Option<&str>) 
 fn push(leaves: &mut Vec<Leaf>, selector: impl Into<String>, value: Value) {
     leaves.push(Leaf {
         selector: selector.into(),
+        alias: None,
+        element: None,
         value,
     });
 }
@@ -316,7 +350,7 @@ fn text(value: &str) -> Value {
     Value::String(value.to_owned())
 }
 
-fn display(value: &Value) -> String {
+pub(super) fn display(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
         Value::Null => String::new(),
@@ -355,6 +389,8 @@ mod tests {
     fn should_display_a_scalar_leaf_value() {
         let leaf = Leaf {
             selector: "project_name".to_owned(),
+            alias: None,
+            element: None,
             value: json!("demo"),
         };
         assert_eq!(leaf.line(), "project_name: demo");

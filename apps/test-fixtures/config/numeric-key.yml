@@ -1,0 +1,15 @@
+document_types:
+  grouped:
+    model: grouped-record
+    prefix: GRP
+    directory: grouped/
+    group:
+      fields:
+        - key: '1'
+          heading: Numeric
+          kind: text
+    member:
+      fields:
+        - key: body
+          heading: Body
+          kind: multiline

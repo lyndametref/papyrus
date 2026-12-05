@@ -88,12 +88,17 @@ pub(super) fn is_valid_prefix(value: &str) -> bool {
 }
 
 pub(super) fn is_valid_field_key(value: &str) -> bool {
-    !value.is_empty()
+    !is_all_digits(value)
+        && !value.is_empty()
         && !value.starts_with('-')
         && value
             .chars()
             .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'))
         && !RESERVED_FIELD_KEYS.contains(&value)
+}
+
+pub(super) fn is_all_digits(value: &str) -> bool {
+    !value.is_empty() && value.chars().all(|character| character.is_ascii_digit())
 }
 
 fn is_reserved_slug(value: &str) -> bool {

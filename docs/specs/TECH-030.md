@@ -71,7 +71,7 @@ Covers the `config` command family, the configuration file model, selectors, val
 - A document-type leaf is addressed as `document_types.<slug>.<path>`.
 - A field sequence element is addressed by key, for example `document_types.<slug>.<role>.fields[<key>].heading`, or by zero-based index, for example `document_types.<slug>.<role>.fields[<index>].required`.
 - A decision-type leaf is addressed as `decision_types.<slug>.<path>`, where `<path>` is `prefix` or `directory`.
-- `<key>` is any key the type declares; no field key is reserved by the selector grammar.
+- `<key>` is any non-numeric key the type declares; an all-digit field key is invalid (TECH-006), so `fields[<n>]` is always a zero-based index and the keyed and indexed forms cannot collide.
 - The key form and the index form resolve to the same element.
 - A selector that does not resolve to a leaf is rejected with a validation outcome. This covers an unknown key, a keyed selector matching no unique field, and an out-of-range index.
 
@@ -98,6 +98,7 @@ Covers the `config` command family, the configuration file model, selectors, val
 - A document type is addressed beneath `document_types.<slug>`; a decision type is addressed beneath `decision_types.<slug>`.
 - Adding or removing a document type, and adding, removing, or reordering a field, is a configuration file edit and not a `config set` operation.
 - The configured task statuses are name-and-verb pairs with unique names and unique verbs, and the configured default task status is one of them.
+- A field key that is all digits is invalid and is rejected at configuration load.
 - A decision type entry declares a `prefix` and a `directory`; presence in the configuration makes the type available.
 - The decision-type slug is the command name, follows the same character and reserved-name rules as a document-type slug, and the status vocabulary is shared by every decision type and is not configurable.
 - A type change is accepted only when the resulting configuration places every existing decision record in the folder layout it implies: with exactly one type, decisions sit at the decision root; with two or more, each sits in its type's configured directory (REQ-004.001).

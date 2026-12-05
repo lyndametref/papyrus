@@ -3,6 +3,7 @@
 mod decisions;
 mod defaults;
 mod list;
+mod selector;
 mod unknown;
 
 #[cfg(test)]
@@ -109,6 +110,29 @@ impl LoadedConfig {
             .map(|leaf| serde_json::json!({ "path": leaf.selector, "value": leaf.value }))
             .collect();
         serde_json::to_string(&leaves)
+    }
+
+    /// Returns the effective value of one leaf as display text.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConfigError::Validation`] when `selector` does not resolve to
+    /// exactly one configuration leaf.
+    pub fn get_text(&self, selector: &str) -> Result<String, ConfigError> {
+        selector::resolve(&self.effective, &self.source, selector)
+            .map(|value| list::display(&value))
+    }
+
+    /// Returns the effective value of one leaf as machine-readable JSON.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConfigError::Validation`] when `selector` does not resolve to
+    /// exactly one configuration leaf, and [`ConfigError::Serialization`] when
+    /// the value cannot be encoded.
+    pub fn get_json(&self, selector: &str) -> Result<String, ConfigError> {
+        let value = selector::resolve(&self.effective, &self.source, selector)?;
+        serde_json::to_string(&value).map_err(|error| ConfigError::Serialization(error.to_string()))
     }
 }
 

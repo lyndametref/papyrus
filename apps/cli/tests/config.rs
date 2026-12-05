@@ -1,4 +1,4 @@
-//! Integration tests for `papyrus config list`.
+//! Integration tests for `papyrus config list` and `papyrus config get`.
 
 // TASK-004: this binary uses a subset of the shared CLI test helpers in
 // `tests/common`; the configuration fixtures live in `apps/test-fixtures/config/`.
@@ -6,20 +6,42 @@
 // or the helpers are split per test target.
 #[allow(dead_code)]
 mod common;
+#[path = "config_support/mod.rs"]
+mod config_support;
 
 use std::fs;
 use std::path::Path;
 use std::process::Command;
 
 use common::{TempProject, assert_success, run};
+use config_support::write_config;
 
-const BASE: &str = include_str!("../../test-fixtures/config/base.yml");
 const DEFAULT_LEAVES: &str = include_str!("../../test-fixtures/config/default-leaves.txt");
 const UNKNOWN_KIND: &str = include_str!("../../test-fixtures/config/unknown-kind.yml");
-
-fn write_config(project: &TempProject, body: &str) {
-    fs::write(project.config_path(), format!("{BASE}{body}")).expect("configuration is written");
-}
+const GROUPED: &str = "\
+document_types:
+  grouped:
+    model: grouped-record
+    prefix: GRP
+    directory: grouped/
+    group:
+      fields:
+        - key: title
+          heading: Title
+          kind: text
+        - key: subtitle
+          heading: Subtitle
+          kind: text
+    member:
+      fields:
+        - key: body
+          heading: Body
+          kind: multiline
+decision_types:
+  adr:
+    prefix: ADR
+    directory: adr
+";
 
 fn path_text(path: &Path) -> &str {
     path.to_str().expect("path is UTF-8")
@@ -247,26 +269,7 @@ fn should_resolve_the_configuration_from_the_current_directory() {
 #[test]
 fn should_list_grouped_record_role_field_selectors() {
     let project = TempProject::new();
-    write_config(
-        &project,
-        "\
-document_types:
-  grouped:
-    model: grouped-record
-    prefix: GRP
-    directory: grouped/
-    group:
-      fields:
-        - key: title
-          heading: Title
-          kind: text
-    member:
-      fields:
-        - key: body
-          heading: Body
-          kind: multiline
-",
-    );
+    write_config(&project, GROUPED);
     let output = run(&project, &["config", "list"]);
     assert_success(&output);
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -282,5 +285,104 @@ document_types:
             stdout.contains(expected),
             "missing {expected:?} in {stdout}"
         );
+    }
+}
+
+#[test]
+fn should_get_global_task_document_and_decision_leaves() {
+    let project = TempProject::new();
+    write_config(&project, GROUPED);
+    for (selector, expected) in [
+        ("project_name", "demo"),
+        ("statuses[1].name", "In-Progress"),
+        ("document_types.grouped.prefix", "GRP"),
+        (
+            "document_types.grouped.group.fields[title].heading",
+            "Title",
+        ),
+        ("document_types.grouped.member.fields[body].heading", "Body"),
+        ("decision_types.adr.prefix", "ADR"),
+        ("decision_types.adr.directory", "adr"),
+    ] {
+        let output = run(&project, &["config", "get", selector]);
+        assert_success(&output);
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            expected,
+            "selector {selector}"
+        );
+    }
+}
+
+#[test]
+fn should_get_the_same_heading_by_field_key_and_by_index() {
+    let project = TempProject::new();
+    write_config(&project, GROUPED);
+    let keyed = run(
+        &project,
+        &[
+            "config",
+            "get",
+            "document_types.grouped.group.fields[title].heading",
+        ],
+    );
+    let indexed = run(
+        &project,
+        &[
+            "config",
+            "get",
+            "document_types.grouped.group.fields[0].heading",
+        ],
+    );
+    assert_success(&keyed);
+    assert_success(&indexed);
+    assert_eq!(
+        String::from_utf8_lossy(&keyed.stdout),
+        String::from_utf8_lossy(&indexed.stdout)
+    );
+    assert_eq!(String::from_utf8_lossy(&keyed.stdout).trim(), "Title");
+}
+
+#[test]
+fn should_get_the_selected_value_as_json() {
+    let project = TempProject::new();
+    write_config(&project, GROUPED);
+    let output = run(
+        &project,
+        &["--json", "config", "get", "document_types.grouped.prefix"],
+    );
+    assert_success(&output);
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "\"GRP\"");
+}
+
+#[test]
+fn should_reject_an_unresolvable_selector_with_exit_four_and_no_value() {
+    let project = TempProject::new();
+    write_config(&project, GROUPED);
+    for selector in [
+        "document_types.grouped.member.fields[unknown].heading",
+        "document_types.grouped.group.fields[9].required",
+    ] {
+        let output = run(&project, &["config", "get", selector]);
+        assert_eq!(output.status.code(), Some(4), "selector {selector}");
+        assert!(output.stdout.is_empty(), "stdout: {output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains(selector),
+            "stderr does not name {selector:?}: {stderr}"
+        );
+    }
+}
+
+#[test]
+fn should_reject_zero_or_multiple_selectors_as_usage_errors() {
+    let project = TempProject::new();
+    write_config(&project, GROUPED);
+    for arguments in [
+        vec!["config", "get"],
+        vec!["config", "get", "project_name", "project_name"],
+    ] {
+        let output = run(&project, &arguments);
+        assert_eq!(output.status.code(), Some(2), "arguments: {arguments:?}");
     }
 }
