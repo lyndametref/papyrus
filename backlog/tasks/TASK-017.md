@@ -2,7 +2,7 @@
 id: TASK-017
 title: "List releases"
 created_date: '2026-12-05T20:43:10Z'
-updated_date: '2026-12-05T20:43:36Z'
+updated_date: '2026-12-05T23:19:57Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -13,7 +13,7 @@ references:
   - TC-250
   - TC-251
   - TECH-002
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-003
 dependencies:
@@ -95,3 +95,5 @@ The list renderer delivered by TASK-013 is reused.
 - [ ] Each release-list row shows the identifier, the title, and the labels, and shows no created or updated date.
 - [ ] Archived releases appear in no release list row.
 - [ ] The release list accepts no filter beyond the global options, and a release list command with an extra filter such as --status planned is rejected as a usage error with exit code 2.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass
