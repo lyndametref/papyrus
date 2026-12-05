@@ -21,13 +21,13 @@ pub(super) fn command() -> Command {
         )
         .subcommand(
             Command::new("set")
-                .about("Set one scalar configuration value")
+                .about("Set one configuration value")
                 .arg(selector_arg(LEAF_SELECTOR_HELP))
                 .arg(
                     Arg::new("value")
                         .value_name("VALUE")
                         .required(true)
-                        .help("YAML scalar value to persist"),
+                        .help("YAML scalar, or comma-separated slots list"),
                 ),
         )
         .subcommand(

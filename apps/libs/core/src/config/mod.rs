@@ -143,18 +143,20 @@ impl LoadedConfig {
         serde_json::to_string(&value).map_err(|error| ConfigError::Serialization(error.to_string()))
     }
 
-    /// Sets one scalar leaf, validates the resulting configuration, and writes it.
+    /// Sets one scalar leaf or the document-type slot list, validates the
+    /// resulting configuration, and writes it.
     ///
     /// The source document is preserved apart from the addressed key, so
-    /// unknown attributes and untouched keys survive the write. Nothing is
-    /// written when the selector does not resolve, the value is not a scalar,
-    /// or the resulting configuration is invalid.
+    /// unknown attributes and untouched keys survive the write. A comma-separated
+    /// value for `document_types.<slug>.slots` is stored as an ordered list.
+    /// Nothing is written when the selector does not resolve, the value is not a
+    /// writable shape, or the resulting configuration is invalid.
     ///
     /// # Errors
     ///
     /// Returns [`ConfigError::Validation`] when the selector does not resolve
-    /// to a writable leaf, the value cannot be parsed as a scalar, the value
-    /// does not fit the leaf, or the resulting configuration is invalid.
+    /// to a writable leaf or list key, the value cannot be parsed, the value does
+    /// not fit the leaf, or the resulting configuration is invalid.
     /// [`ConfigError::Serialization`] and [`ConfigError::Io`] report a failure
     /// to encode or write the updated document.
     pub fn set(

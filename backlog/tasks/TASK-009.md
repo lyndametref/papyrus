@@ -2,7 +2,7 @@
 id: TASK-009
 title: "Set the slots list value"
 created_date: '2026-12-04T20:54:02Z'
-updated_date: '2026-12-04T20:54:02Z'
+updated_date: '2026-12-05T10:28:23Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -12,7 +12,7 @@ references:
   - TECH-030
   - TECH-006
   - TC-190
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-002
 dependencies:
@@ -102,3 +102,5 @@ none
 - [ ] config set document_types.widget.statuses draft,review is refused because a statuses pair list is never written from a comma-separated value.
 - [ ] config set document_types.widget.fields content,meta is refused because a fields sequence is never written from a comma-separated value.
 - [ ] A comma is always a separator in a list value and has no escape form.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass

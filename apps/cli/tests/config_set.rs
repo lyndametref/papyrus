@@ -99,29 +99,59 @@ document_types:
 }
 
 #[test]
-fn should_report_the_set_outcome_as_json() {
+fn should_store_slots_as_an_ordered_list() {
     let project = TempProject::new();
     write_config(&project, WIDGET);
 
-    let output = run(
-        &project,
-        &[
-            "--json",
-            "config",
-            "set",
+    let output = run_set(&project, "document_types.widget.slots", "status,labels");
+    assert_success(&output);
+
+    let after = config_text(&project);
+    assert!(
+        after.contains("slots: [status, labels]"),
+        "configuration: {after}"
+    );
+    let listing = run(&project, &["config", "list"]);
+    assert_success(&listing);
+    let stdout = String::from_utf8_lossy(&listing.stdout);
+    let first = stdout
+        .find("document_types.widget.slots[0]: status")
+        .unwrap_or_else(|| panic!("missing status slot in {stdout}"));
+    let second = stdout
+        .find("document_types.widget.slots[1]: labels")
+        .unwrap_or_else(|| panic!("missing labels slot in {stdout}"));
+    assert!(first < second, "slots not in order in {stdout}");
+}
+
+#[test]
+fn should_report_set_outcomes_as_json() {
+    let project = TempProject::new();
+    write_config(&project, WIDGET);
+
+    let cases: [(&str, &str, [&str; 2]); 2] = [
+        (
             "document_types.widget.record_name",
             "Term",
-        ],
-    );
-    assert_success(&output);
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    for expected in [
-        "\"path\":\"document_types.widget.record_name\"",
-        "\"value\":\"Term\"",
-    ] {
-        assert!(
-            stdout.contains(expected),
-            "missing {expected:?} in {stdout}"
-        );
+            [
+                "\"path\":\"document_types.widget.record_name\"",
+                "\"value\":\"Term\"",
+            ],
+        ),
+        (
+            "document_types.widget.slots",
+            "status,labels",
+            [
+                "\"path\":\"document_types.widget.slots\"",
+                "\"value\":[\"status\",\"labels\"]",
+            ],
+        ),
+    ];
+    for (selector, value, expected) in cases {
+        let output = run(&project, &["--json", "config", "set", selector, value]);
+        assert_success(&output);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        for needle in expected {
+            assert!(stdout.contains(needle), "missing {needle:?} in {stdout}");
+        }
     }
 }

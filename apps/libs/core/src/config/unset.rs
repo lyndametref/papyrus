@@ -94,7 +94,7 @@ pub(super) fn unset(
     selector: &str,
 ) -> Result<ConfigOutcome, ConfigError> {
     let change = plan_unset(loaded, project_root, path, selector)?;
-    write::write_source(path, &change.source)?;
+    write::write_source(path, &change.source, None)?;
     loaded.source = change.source;
     loaded.effective = change.effective;
     Ok(ConfigOutcome {

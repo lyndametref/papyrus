@@ -1,10 +1,10 @@
-//! Tests for setting one scalar configuration leaf and persisting it.
+//! Tests for setting one scalar configuration leaf or the slot list and persisting it.
 
 use std::fs;
 
 use crate::test_support::{TestDir, write_config, write_decision};
 
-use super::test_support::{PRESERVED, WIDGET, assert_validation};
+use super::test_support::{PRESERVED, WIDGET, assert_validation, set_slot_list, widget_loaded};
 use super::{LoadMode, load};
 
 #[test]
@@ -196,6 +196,110 @@ document_types:
         .expect_err("the renamed key no longer matches the addressed selector");
     assert_validation(error);
     assert_eq!(fs::read(&path).expect("configuration reads"), before);
+}
+
+#[test]
+fn should_store_slots_as_an_ordered_list() {
+    let (dir, path, mut loaded) = widget_loaded();
+
+    let outcome = set_slot_list(&mut loaded, &dir, &path);
+    let json = outcome.json().expect("outcome encodes");
+    assert!(
+        json.contains("\"path\":\"document_types.widget.slots\""),
+        "json: {json}"
+    );
+    assert!(
+        json.contains("\"value\":[\"status\",\"labels\"]"),
+        "json: {json}"
+    );
+
+    let reloaded = load(dir.path(), &path, LoadMode::Tolerant).expect("reload succeeds");
+    assert_eq!(
+        reloaded.effective().document_types["widget"].slots,
+        ["status", "labels"]
+    );
+    let stored = fs::read_to_string(&path).expect("configuration reads");
+    assert!(
+        stored.contains("slots: [status, labels]"),
+        "configuration: {stored}"
+    );
+}
+
+#[test]
+fn should_refuse_an_empty_slot_list_and_keep_the_stored_list() {
+    let (dir, path, mut loaded) = widget_loaded();
+    set_slot_list(&mut loaded, &dir, &path);
+    let before = fs::read(&path).expect("configuration reads");
+
+    let error = loaded
+        .set(dir.path(), &path, "document_types.widget.slots", "")
+        .expect_err("an empty list value is refused");
+    let diagnostics = assert_validation(error);
+    assert!(
+        diagnostics[0].contains("document_types.widget.slots"),
+        "diagnostics: {diagnostics:?}"
+    );
+    assert_eq!(fs::read(&path).expect("configuration reads"), before);
+}
+
+#[test]
+fn should_refuse_a_control_character_in_a_list_value_and_leave_the_file_unchanged() {
+    let (dir, path, mut loaded) = widget_loaded();
+    let before = fs::read(&path).expect("configuration reads");
+
+    let error = loaded
+        .set(
+            dir.path(),
+            &path,
+            "document_types.widget.slots",
+            "status,\tlabels",
+        )
+        .expect_err("a list item must not contain a control character");
+    let diagnostics = assert_validation(error);
+    assert!(
+        diagnostics[0].contains("document_types.widget.slots"),
+        "diagnostics: {diagnostics:?}"
+    );
+    assert_eq!(fs::read(&path).expect("configuration reads"), before);
+}
+
+#[test]
+fn should_quote_a_slot_value_that_is_unsafe_in_a_flow_sequence() {
+    let (dir, path, mut loaded) = widget_loaded();
+
+    loaded
+        .set(dir.path(), &path, "document_types.widget.slots", "a]b")
+        .expect("slots set succeeds");
+
+    let stored = fs::read_to_string(&path).expect("configuration reads");
+    assert!(
+        stored.contains("slots: [\"a]b\"]"),
+        "configuration: {stored}"
+    );
+    let reloaded = load(dir.path(), &path, LoadMode::Tolerant).expect("reload succeeds");
+    assert_eq!(reloaded.effective().document_types["widget"].slots, ["a]b"]);
+}
+
+#[test]
+fn should_emit_only_the_slot_list_as_a_flow_sequence() {
+    let dir = TestDir::new();
+    let path = write_config(
+        &dir,
+        "custom_list:\n  - one\n  - two\ndocument_types:\n  widget:\n    prefix: WGT\n    directory: widgets/\n",
+    );
+    let mut loaded = load(dir.path(), &path, LoadMode::Tolerant).expect("load succeeds");
+
+    set_slot_list(&mut loaded, &dir, &path);
+
+    let stored = fs::read_to_string(&path).expect("configuration reads");
+    assert!(
+        stored.contains("slots: [status, labels]"),
+        "configuration: {stored}"
+    );
+    assert!(
+        stored.contains("custom_list:\n- one\n- two"),
+        "configuration: {stored}"
+    );
 }
 
 #[test]
