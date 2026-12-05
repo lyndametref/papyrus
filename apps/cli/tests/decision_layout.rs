@@ -8,7 +8,7 @@ mod common;
 use std::fs;
 use std::path::PathBuf;
 
-use common::{TempProject, assert_success, config_text, run};
+use common::{TempProject, assert_success, config_text, run, stderr, write_decision};
 
 const BASE: &str = include_str!("../../test-fixtures/config/base.yml");
 const ADR_TYPE: &str = "  adr:\n    prefix: ADR\n    directory: adr\n";
@@ -18,23 +18,6 @@ const DTEST_TYPE: &str = "  dtest:\n    prefix: DTS\n    directory: dtest\n";
 fn write_config(project: &TempProject, types: &[&str]) {
     let body = format!("decision_types:\n{}", types.concat());
     fs::write(project.config_path(), format!("{BASE}{body}")).expect("configuration is written");
-}
-
-fn write_decision(project: &TempProject, relative: &str, identifier: &str) -> PathBuf {
-    let path = project.path().join(relative);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).expect("decision folder is created");
-    }
-    fs::write(
-        &path,
-        format!("---\nid: {identifier}\ntitle: Test\n---\n# Test\n"),
-    )
-    .expect("decision file is written");
-    path
-}
-
-fn stderr(output: &std::process::Output) -> String {
-    String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
 fn write_two_type_decisions(project: &TempProject) -> (PathBuf, PathBuf, Vec<u8>, Vec<u8>) {

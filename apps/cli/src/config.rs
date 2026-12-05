@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use clap::{Arg, ArgMatches, Command};
-use papyrus_core::config::{ConfigError, LoadMode, LoadedConfig};
+use papyrus_core::config::{ConfigError, LoadMode, LoadedConfig, SetOutcome};
 
 use crate::{CliError, InitError, ProjectDirSource, project_dir_source};
 
@@ -19,6 +19,22 @@ pub(super) fn command() -> Command {
                         .value_name("SELECTOR")
                         .required(true)
                         .help("Dotted selector path of one configuration leaf"),
+                ),
+        )
+        .subcommand(
+            Command::new("set")
+                .about("Set one scalar configuration value")
+                .arg(
+                    Arg::new("selector")
+                        .value_name("SELECTOR")
+                        .required(true)
+                        .help("Dotted selector path of one configuration leaf"),
+                )
+                .arg(
+                    Arg::new("value")
+                        .value_name("VALUE")
+                        .required(true)
+                        .help("YAML scalar value to persist"),
                 ),
         )
 }
@@ -76,6 +92,7 @@ pub(super) fn run_config(root: &ArgMatches, config: &ArgMatches) -> Result<(), C
     match config.subcommand() {
         Some(("list", _)) => run_list(root),
         Some(("get", get)) => run_get(root, get),
+        Some(("set", set)) => run_set(root, set),
         _ => Err(InitError::Usage("config requires a subcommand".to_owned()).into()),
     }
 }
@@ -108,9 +125,38 @@ fn run_get(root: &ArgMatches, get: &ArgMatches) -> Result<(), CliError> {
     Ok(())
 }
 
+fn run_set(root: &ArgMatches, set: &ArgMatches) -> Result<(), CliError> {
+    let selector = set
+        .get_one::<String>("selector")
+        .ok_or_else(|| InitError::Usage("config set requires one selector".to_owned()))?;
+    let value = set
+        .get_one::<String>("value")
+        .ok_or_else(|| InitError::Usage("config set requires one value".to_owned()))?;
+    let (project_dir, path) = resolve_config_path(root)?;
+    let mut loaded = load_tolerant_at(&project_dir, &path)?;
+    let outcome = loaded.set(&project_dir, &path, selector, value)?;
+    print_set_outcome(root, &outcome)
+}
+
+fn print_set_outcome(root: &ArgMatches, outcome: &SetOutcome) -> Result<(), CliError> {
+    if json_requested(root) {
+        let json = outcome
+            .json()
+            .map_err(|error| ConfigError::Serialization(error.to_string()))?;
+        println!("{json}");
+    } else {
+        println!("{}", outcome.line());
+    }
+    Ok(())
+}
+
 fn load_tolerant(root: &ArgMatches) -> Result<LoadedConfig, CliError> {
     let (project_dir, path) = resolve_config_path(root)?;
-    let loaded = papyrus_core::config::load(&project_dir, &path, LoadMode::Tolerant)?;
+    load_tolerant_at(&project_dir, &path)
+}
+
+fn load_tolerant_at(project_dir: &Path, path: &Path) -> Result<LoadedConfig, CliError> {
+    let loaded = papyrus_core::config::load(project_dir, path, LoadMode::Tolerant)?;
     // `--json` shapes the stdout payload only: warnings are diagnostics and
     // stay plain text on stderr, matching the CLI error report.
     for warning in loaded.warnings() {

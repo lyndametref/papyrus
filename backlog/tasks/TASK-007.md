@@ -2,7 +2,7 @@
 id: TASK-007
 title: "Set and persist scalar configuration values"
 created_date: '2026-12-04T20:53:44Z'
-updated_date: '2026-12-04T20:53:44Z'
+updated_date: '2026-12-05T09:28:11Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -18,7 +18,7 @@ references:
   - TC-115
   - TC-223
   - TC-051
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-002
 dependencies:
@@ -119,3 +119,5 @@ none
 - [ ] A write that would produce an invalid configuration is refused with exit code 4 and writes nothing.
 - [ ] config set accepts exactly one selector, and a rejected selector value produces a validation outcome without a write.
 - [ ] The global --json option reports the set outcome as machine-readable JSON.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass

@@ -6,6 +6,16 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(0);
 
+/// The baseline configuration document written before each test body.
+pub(crate) const BASE_CONFIG: &str = include_str!("../../../test-fixtures/config/base.yml");
+
+/// Writes the baseline configuration followed by `body`.
+pub(crate) fn write_config(dir: &TestDir, body: &str) -> PathBuf {
+    let path = dir.path().join("papyrus.config.yml");
+    std::fs::write(&path, format!("{BASE_CONFIG}{body}")).expect("configuration is written");
+    path
+}
+
 /// Parses the compiled Seed for a unit test.
 pub(crate) fn seed_config() -> crate::model::Config {
     crate::seed::seed_config().expect("Seed must parse")
@@ -24,16 +34,17 @@ pub struct TestDir {
 }
 
 /// Writes a managed decision file with a front-matter identifier.
-pub(crate) fn write_decision(dir: &TestDir, relative: &str, identifier: &str) {
+pub(crate) fn write_decision(dir: &TestDir, relative: &str, identifier: &str) -> PathBuf {
     let path = dir.path().join(relative);
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).expect("decision folder must be created");
     }
     std::fs::write(
-        path,
+        &path,
         format!("---\nid: {identifier}\ntitle: Test\n---\n# Test\n"),
     )
     .expect("decision file must be written");
+    path
 }
 
 impl TestDir {

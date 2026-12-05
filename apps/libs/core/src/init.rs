@@ -145,12 +145,12 @@ pub fn validate_project_path(value: &str) -> Result<(), &'static str> {
 
 #[cfg(test)]
 mod tests {
-    use super::write::write_atomically;
     use super::{
         CONFIG_FILE_NAME, InitRequest, InitSelection, initialize, initialize_selected,
         initialize_selected_prompted, validate_project_path,
     };
     use crate::error::InitError;
+    use crate::storage::write_new_then_rename;
     use crate::test_support::TestDir;
     use std::fs;
     use std::io::Cursor;
@@ -303,9 +303,9 @@ mod tests {
         let temporary = dir.path().join("occupied.tmp");
         fs::write(&temporary, "keep").expect("preexisting temporary file is written");
         let destination = dir.path().join("destination.yml");
-        let error =
-            write_atomically(&temporary, &destination, b"new").expect_err("creation must fail");
-        assert!(matches!(error, InitError::Runtime(_)));
+        let error = write_new_then_rename(&temporary, &destination, b"new")
+            .expect_err("creation must fail");
+        assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
         assert_eq!(
             fs::read_to_string(&temporary).expect("temporary file reads"),
             "keep"
