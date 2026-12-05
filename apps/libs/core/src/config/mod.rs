@@ -3,6 +3,8 @@
 mod decisions;
 mod defaults;
 mod list;
+mod path;
+mod relocate;
 mod selector;
 mod unknown;
 mod unset;
@@ -10,6 +12,8 @@ mod write;
 
 #[cfg(test)]
 mod registry_tests;
+#[cfg(test)]
+mod relocate_tests;
 #[cfg(test)]
 mod set_tests;
 #[cfg(test)]
@@ -199,6 +203,7 @@ impl LoadedConfig {
 pub struct ConfigOutcome {
     selector: String,
     value: serde_json::Value,
+    note: Option<String>,
 }
 
 impl ConfigOutcome {
@@ -206,6 +211,12 @@ impl ConfigOutcome {
     #[must_use]
     pub fn line(&self) -> String {
         format!("{}: {}", self.selector, list::display(&self.value))
+    }
+
+    /// Returns a diagnostic note, such as a non-atomic folder move.
+    #[must_use]
+    pub fn note(&self) -> Option<&str> {
+        self.note.as_deref()
     }
 
     /// Returns the outcome as a machine-readable JSON object.
