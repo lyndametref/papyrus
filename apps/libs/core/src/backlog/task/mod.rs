@@ -2,9 +2,11 @@
 
 mod body;
 mod front_matter;
+mod list;
 mod render;
 
 pub use super::record::{OutputFormat, ViewMode};
+pub use list::{FILTERS, FilterField, FilterSpec, SortField, TaskListOptions};
 
 #[cfg(test)]
 mod tests;
@@ -69,5 +71,28 @@ impl Task {
     /// Returns [`RecordError::Serialization`] when the JSON encoding fails.
     pub fn render(&self, mode: ViewMode, format: OutputFormat) -> Result<String, RecordError> {
         render::render(self, mode, format)
+    }
+
+    /// Loads the active tasks and applies the list filters, sort, and limit.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RecordError::Io`] when a folder or record file cannot be read,
+    /// and [`RecordError::Parse`] when a task or milestone is invalid.
+    pub fn list(
+        project_root: &Path,
+        config: &Config,
+        options: &TaskListOptions,
+    ) -> Result<Vec<Self>, RecordError> {
+        list::load(project_root, config, options)
+    }
+
+    /// Renders task list rows as plain text or JSON values.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RecordError::Serialization`] when the JSON encoding fails.
+    pub fn render_list(tasks: &[Self], format: OutputFormat) -> Result<String, RecordError> {
+        list::render(tasks, format)
     }
 }

@@ -14,7 +14,7 @@ pub(crate) use render::{
 
 use std::fmt;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::model::Config;
 
@@ -132,6 +132,55 @@ pub(crate) fn load_record<T>(
 ) -> Result<T, RecordError> {
     let text = read_record(project_root, config, folder, prefix, kind, id)?;
     parse(&text)
+}
+
+/// Reads and parses every Markdown record in one active folder, ordered by file path.
+///
+/// The archive folder is never read, so archived records are excluded. A
+/// missing folder is treated as an empty list rather than an error.
+///
+/// # Errors
+///
+/// Returns [`RecordError::Io`] when the folder or a record file cannot be read,
+/// and the parse error from `parse` when a record is invalid.
+pub(crate) fn read_folder<T>(
+    project_root: &Path,
+    config: &Config,
+    folder: &str,
+    parse: impl Fn(&str) -> Result<T, RecordError>,
+) -> Result<Vec<T>, RecordError> {
+    let base = project_root.join(&config.backlog_directory).join(folder);
+    markdown_paths(&base)?
+        .into_iter()
+        .map(|path| {
+            let text = fs::read_to_string(&path)
+                .map_err(|error| RecordError::Io(format!("{}: {error}", path.display())))?;
+            parse(&text)
+        })
+        .collect()
+}
+
+fn markdown_paths(base: &Path) -> Result<Vec<PathBuf>, RecordError> {
+    let entries = match fs::read_dir(base) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(RecordError::Io(format!("{}: {error}", base.display()))),
+    };
+    let mut paths = Vec::new();
+    for entry in entries {
+        let path = entry
+            .map_err(|error| RecordError::Io(format!("{}: {error}", base.display())))?
+            .path();
+        if path.is_file() && is_markdown(&path) {
+            paths.push(path);
+        }
+    }
+    paths.sort();
+    Ok(paths)
+}
+
+fn is_markdown(path: &Path) -> bool {
+    path.extension().and_then(|extension| extension.to_str()) == Some("md")
 }
 
 fn line_without_eol(line: &str) -> &str {
