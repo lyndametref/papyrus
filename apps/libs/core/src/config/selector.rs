@@ -130,7 +130,7 @@ fn unique<'a>(
     Ok(first)
 }
 
-fn unresolved(selector: &str) -> ConfigError {
+pub(super) fn unresolved(selector: &str) -> ConfigError {
     ConfigError::Validation(vec![format!(
         "{selector}: does not resolve to a single configuration leaf"
     )])

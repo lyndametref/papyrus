@@ -3,9 +3,12 @@
 use std::path::{Path, PathBuf};
 
 use clap::{Arg, ArgMatches, Command};
-use papyrus_core::config::{ConfigError, LoadMode, LoadedConfig, SetOutcome};
+use papyrus_core::config::{ConfigError, ConfigOutcome, LoadMode, LoadedConfig};
 
 use crate::{CliError, InitError, ProjectDirSource, project_dir_source};
+
+const LEAF_SELECTOR_HELP: &str = "Dotted selector path of one configuration leaf";
+const KEY_SELECTOR_HELP: &str = "Dotted selector path of one scalar or collection key";
 
 pub(super) fn command() -> Command {
     Command::new("config")
@@ -14,22 +17,12 @@ pub(super) fn command() -> Command {
         .subcommand(
             Command::new("get")
                 .about("Print the effective value of one configuration leaf")
-                .arg(
-                    Arg::new("selector")
-                        .value_name("SELECTOR")
-                        .required(true)
-                        .help("Dotted selector path of one configuration leaf"),
-                ),
+                .arg(selector_arg(LEAF_SELECTOR_HELP)),
         )
         .subcommand(
             Command::new("set")
                 .about("Set one scalar configuration value")
-                .arg(
-                    Arg::new("selector")
-                        .value_name("SELECTOR")
-                        .required(true)
-                        .help("Dotted selector path of one configuration leaf"),
-                )
+                .arg(selector_arg(LEAF_SELECTOR_HELP))
                 .arg(
                     Arg::new("value")
                         .value_name("VALUE")
@@ -37,6 +30,18 @@ pub(super) fn command() -> Command {
                         .help("YAML scalar value to persist"),
                 ),
         )
+        .subcommand(
+            Command::new("unset")
+                .about("Remove one configuration key so its default applies")
+                .arg(selector_arg(KEY_SELECTOR_HELP)),
+        )
+}
+
+fn selector_arg(help: &'static str) -> Arg {
+    Arg::new("selector")
+        .value_name("SELECTOR")
+        .required(true)
+        .help(help)
 }
 
 /// The configuration policy that applies to a dispatched command.
@@ -93,6 +98,7 @@ pub(super) fn run_config(root: &ArgMatches, config: &ArgMatches) -> Result<(), C
         Some(("list", _)) => run_list(root),
         Some(("get", get)) => run_get(root, get),
         Some(("set", set)) => run_set(root, set),
+        Some(("unset", unset)) => run_unset(root, unset),
         _ => Err(InitError::Usage("config requires a subcommand".to_owned()).into()),
     }
 }
@@ -135,10 +141,20 @@ fn run_set(root: &ArgMatches, set: &ArgMatches) -> Result<(), CliError> {
     let (project_dir, path) = resolve_config_path(root)?;
     let mut loaded = load_tolerant_at(&project_dir, &path)?;
     let outcome = loaded.set(&project_dir, &path, selector, value)?;
-    print_set_outcome(root, &outcome)
+    print_outcome(root, &outcome)
 }
 
-fn print_set_outcome(root: &ArgMatches, outcome: &SetOutcome) -> Result<(), CliError> {
+fn run_unset(root: &ArgMatches, unset: &ArgMatches) -> Result<(), CliError> {
+    let selector = unset
+        .get_one::<String>("selector")
+        .ok_or_else(|| InitError::Usage("config unset requires one selector".to_owned()))?;
+    let (project_dir, path) = resolve_config_path(root)?;
+    let mut loaded = load_tolerant_at(&project_dir, &path)?;
+    let outcome = loaded.unset(&project_dir, &path, selector)?;
+    print_outcome(root, &outcome)
+}
+
+fn print_outcome(root: &ArgMatches, outcome: &ConfigOutcome) -> Result<(), CliError> {
     if json_requested(root) {
         let json = outcome
             .json()

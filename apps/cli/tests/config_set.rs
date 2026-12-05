@@ -8,9 +8,7 @@ mod common;
 mod config_support;
 
 use common::{TempProject, assert_success, config_text, run};
-use config_support::write_config;
-
-const WIDGET: &str = "document_types:\n  widget:\n    prefix: WGT\n    directory: widgets/\n";
+use config_support::{WIDGET, assert_preserved_attributes, run_set, write_config};
 
 #[test]
 fn should_materialize_only_the_set_document_type_key() {
@@ -56,15 +54,7 @@ fn should_keep_a_comma_inside_a_scalar_value() {
     let project = TempProject::new();
     write_config(&project, WIDGET);
 
-    let output = run(
-        &project,
-        &[
-            "config",
-            "set",
-            "document_types.widget.summary",
-            "a, b and c",
-        ],
-    );
+    let output = run_set(&project, "document_types.widget.summary", "a, b and c");
     assert_success(&output);
 
     let value = run(
@@ -101,16 +91,11 @@ document_types:
     assert_success(&output);
 
     let after = config_text(&project);
-    for expected in [
-        "unknown_top: 1",
-        "task_prefix: PROJ",
-        "template: x",
-        "prefix: FMT",
-        "directory: formats/",
-        "record_name: Term",
-    ] {
-        assert!(after.contains(expected), "missing {expected:?} in {after}");
-    }
+    assert_preserved_attributes(&project);
+    assert!(
+        after.contains("record_name: Term"),
+        "configuration: {after}"
+    );
 }
 
 #[test]
