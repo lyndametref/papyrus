@@ -7,7 +7,7 @@ description: "Read-only TECH-001 quality gate for one implemented task: formatti
 
 Procedure for the `quality-gatekeeper` agent. TECH-001 is the normative source for Rust quality. This skill checks it; it never fixes it.
 
-Load `papyrus-for-verification` before any Papyrus command.
+Read Papyrus records with the `papyrus` CLI; never edit them. Use `papyrus task view <TASK-ID> --json`, `papyrus milestone view <MS-ID> --json`, and `papyrus tech-spec view <TECH-ID> --json` (plus the appropriate `view` command for each referenced record). If a command or option is missing, run `papyrus --help` or `papyrus <command> --help`.
 
 ## Inputs
 
@@ -28,7 +28,7 @@ Load `papyrus-for-verification` before any Papyrus command.
 
 ### 2. Read the code
 
-1. Use `papyrus-for-verification` to read `TECH-001` and any policy record it references.
+1. Use `papyrus tech-spec view <TECH-ID> --json` to read `TECH-001` and any policy record it references.
 2. Read every changed file in full, plus the surrounding module and the nearest tests.
 3. Note the public surface added or changed.
 4. Identify every fallible operation, ownership decision, state model, and function that may exceed the complexity gate.

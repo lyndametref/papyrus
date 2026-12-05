@@ -7,7 +7,7 @@ description: "Read-only acceptance-criteria and scope-creep review for one imple
 
 Procedure for the `quality-gatekeeper` agent. This skill checks that the task is complete and that no scope creep occurred. It never fixes or changes anything.
 
-Load `papyrus-for-verification` before any Papyrus command.
+Read Papyrus records with the `papyrus` CLI; never edit them. Use `papyrus task view <TASK-ID> --json` and `papyrus milestone view <MS-ID> --json`, plus the appropriate `view` command for each referenced record. If a command or option is missing, run `papyrus --help` or `papyrus <command> --help`.
 
 ## Inputs
 
@@ -20,7 +20,7 @@ Load `papyrus-for-verification` before any Papyrus command.
 
 ### 1. Read the task contract
 
-Use `papyrus-for-verification` to read the task and its owning milestone.
+Use `papyrus task view` and `papyrus milestone view` to read the task and its owning milestone.
 
 Read the full task content. Extract:
 
@@ -29,7 +29,7 @@ Read the full task content. Extract:
 - the `## Blocked by` section and `metadata.dependencies`;
 - every `REQ`, `NFR`, `TECH`, `TC`, decision, and rule reference.
 
-Read the referenced records needed to judge the behavior with `papyrus-for-verification`.
+Read the referenced records needed to judge the behavior with the corresponding Papyrus `view` command.
 
 If an acceptance criterion, reference, or expected behavior is unreadable or ambiguous, return `blocked`.
 

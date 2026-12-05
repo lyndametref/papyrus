@@ -21,6 +21,12 @@ permissions:
     resource: "packaging/**"
     effect: allow
   - action: shell
+    resource: "papyrus --help"
+    effect: allow
+  - action: shell
+    resource: "papyrus * --help"
+    effect: allow
+  - action: shell
     resource: "papyrus * view*"
     effect: allow
   - action: shell

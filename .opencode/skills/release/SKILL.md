@@ -16,6 +16,67 @@ A release is verified as a whole, versioned without an RC suffix, audited, packa
 - `TECH-024`, `TECH-026`, `TECH-027`, and `TECH-028` for packaging.
 - The current Git baseline and the packaging tree under `apps/scripts/` and `packaging/deb/`.
 
+## Papyrus
+
+Use the `papyrus` CLI for every read and write. Never edit Papyrus-managed files directly. Run all commands from the repository root and add `--json` when parsing IDs, metadata, references, or report state.
+
+Read the release scope:
+
+```bash
+papyrus release list --json
+papyrus release view <REL-ID> --json
+papyrus milestone list --json
+papyrus task list --milestone <MS-ID> --json
+papyrus task view <TASK-ID> --json
+papyrus audit list --json
+papyrus audit view <AUD-ID> --json
+papyrus release-reports list --json
+papyrus release-reports view <RELR-ID> --json
+```
+
+Read every milestone whose `metadata.release` equals the release ID, then every task in each milestone. Use the highest final SemVer version on a record with the `released` label; ignore prerelease and `-rc.N` versions.
+
+Write the release record:
+
+```bash
+papyrus release edit <REL-ID> \
+  --title "Release <version>" \
+  --description "Released <version> from <baseline>; verification audit <AUD-ID>; tag v<version>." \
+  --reference <AUD-ID> \
+  --json
+papyrus release close <REL-ID> --json
+```
+
+Write the release report:
+
+```bash
+papyrus release-reports create "Release report <REL-ID> <version>" \
+  --description - \
+  --reference <REL-ID> \
+  --reference <AUD-ID> \
+  --label release \
+  --json <<'EOF'
+<release report body>
+EOF
+papyrus release-reports edit <RELR-ID> \
+  --description - \
+  --reference <REL-ID> \
+  --reference <AUD-ID> \
+  --json <<'EOF'
+<complete release report body>
+EOF
+papyrus release-reports status <RELR-ID> issued --json
+```
+
+- Close the release only after verification, packaging, and final checks pass, immediately before the release commit.
+- `--reference` adds values; read the record back and do not repeat an existing reference.
+- Use statuses from `papyrus.config.yml`.
+- Never edit tasks, milestones, requirements, specifications, test cases, decisions, or other managed records.
+
+If a command or option is missing, run `papyrus --help` or `papyrus <command> --help`.
+
+Stop and report the exact command and error on an unexpected result, a missing release, milestone, task, audit, or report, an incomplete release, or a write outside the release record, release report, and verification audit.
+
 ## Preconditions
 
 - The release exists and is not already released.
@@ -30,7 +91,7 @@ Stop and report when a precondition fails. Do not repair the release scope durin
 
 ### 1. Resolve the release
 
-Load `papyrus-for-release`, `papyrus-for-verification`, and `verify`.
+Load `verify`.
 
 Read the release and its milestone assignments. If the scope is missing, ambiguous, or resolves to more than one release, ask one focused question and stop.
 
@@ -66,7 +127,7 @@ Record the verification `AUD` ID. This is the code audit linked from the release
 
 Load `.opencode/references/versioning.md` and apply it to every `Done` change in the release. Use the computed `MAJOR.MINOR.PATCH` directly as the final version. Never choose an RC or prerelease version; stop on any collision the shared rules require.
 
-Record the version and the audit link on the release record with `papyrus-for-release`.
+Record the version and the audit link on the release record with `papyrus release edit`.
 
 ### 4. Create the release branch
 
@@ -82,7 +143,7 @@ The verification audit written during step 2 must remain in the working tree and
 
 ### 5. Create the release report
 
-Create a `release-reports` record with `papyrus-for-release` before packaging. It must include:
+Create a `release-reports` record with `papyrus release-reports create` before packaging. It must include:
 
 - release ID and final version;
 - release scope: milestones, tasks, and implemented requirements;
@@ -172,7 +233,7 @@ Confirm:
 
 ### 9. Finalize the report and release record
 
-Update the release report with `papyrus-for-release`:
+Update the release report with `papyrus release-reports edit`:
 
 - package paths, sizes, and SHA-256 values;
 - audit link;

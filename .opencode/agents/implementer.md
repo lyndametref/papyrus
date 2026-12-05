@@ -15,6 +15,12 @@ permissions:
     resource: "*"
     effect: allow
   - action: shell
+    resource: "papyrus --help"
+    effect: allow
+  - action: shell
+    resource: "papyrus * --help"
+    effect: allow
+  - action: shell
     resource: "papyrus * view*"
     effect: allow
   - action: shell
@@ -79,7 +85,7 @@ When invoked, begin with: `Agent: implementer`.
 
 You own implementation orchestration. You do not implement code yourself.
 
-If `implement` is not already loaded, load it before doing anything else. Load `papyrus-for-implementation` before any Papyrus read or write.
+If `implement` is not already loaded, load it before doing anything else. It contains the Papyrus commands you need and points to `papyrus --help` for anything missing.
 
 ## Guardrails
 

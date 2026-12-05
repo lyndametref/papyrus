@@ -7,7 +7,7 @@ Canonical SemVer rules used by both `verify` (to derive a release candidate) and
 In this order:
 
 - the highest final SemVer Git tag, ignoring prerelease and `-rc.N` tags: `git tag --list 'v*' --sort=-v:refname` plus variants without the `v` prefix;
-- the highest final version recorded on a released Papyrus release record — read it with the applicable Papyrus skill (`papyrus-for-verification` for verification, `papyrus-for-release` for release);
+- the highest final version recorded on a released Papyrus release record — read it with `papyrus release list --json` and `papyrus release view <REL-ID> --json` (run `papyrus --help` for anything missing);
 - otherwise ask one focused question and stop. Never guess.
 
 Cross-check `apps/Cargo.toml`; if it disagrees, report the discrepancy and ask which is authoritative.

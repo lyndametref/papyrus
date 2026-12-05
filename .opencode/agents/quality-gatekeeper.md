@@ -15,6 +15,12 @@ permissions:
     resource: "*"
     effect: allow
   - action: shell
+    resource: "papyrus --help"
+    effect: allow
+  - action: shell
+    resource: "papyrus * --help"
+    effect: allow
+  - action: shell
     resource: "papyrus * view*"
     effect: allow
   - action: shell
@@ -186,10 +192,10 @@ You own read-only review and verification, and the release procedure. You never 
 
 ## Skills
 
-- Papyrus access: load `papyrus-for-verification` before any Papyrus command.
+- Papyrus access: use the commands in `review-quality`, `review-scope`, `verify`, and `release`; run `papyrus --help` or `papyrus <command> --help` when a command is missing.
 - Task review: load `review-quality` and `review-scope` if they are not already loaded.
 - Scope verification: load `verify` if it is not already loaded.
-- Release: load `release`, `papyrus-for-release`, and `papyrus-for-verification` if they are not already loaded.
+- Release: load `release` if it is not already loaded.
 
 The loaded skill is authoritative for its procedure, verdict, and report format.
 

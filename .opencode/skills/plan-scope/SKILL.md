@@ -11,9 +11,98 @@ Turn **one planning scope** into:
 - a dependency-ordered set of **atomic, product-level tracer-bullet tasks**;
 - a documented coverage matrix proving the milestone scope is fully covered by requirements, technical specifications, test cases, and tasks.
 
-## Skills
+## Papyrus
 
-Load `papyrus-for-planning` before any Papyrus command. That skill owns command syntax and Papyrus field rules. This skill owns planning decisions, coverage, slicing, templates, and validation.
+Use the `papyrus` CLI for every read and write. Never edit Papyrus-managed files directly. Run all commands from the repository root and add `--json` when parsing IDs, metadata, references, dependencies, or record lists.
+
+Read records:
+
+```bash
+papyrus req list --json
+papyrus nfr list --json
+papyrus tech-spec list --json
+papyrus test-case list --json
+papyrus task list --json
+papyrus milestone list --json
+papyrus release list --json
+papyrus decision list --json
+papyrus rule list --json
+papyrus glossary list --json
+papyrus ui-spec list --json
+papyrus ui-mockup list --json
+papyrus search "<scope text>" --json
+papyrus req view <REQ-ID> --json
+papyrus nfr view <NFR-ID> --json
+papyrus tech-spec view <TECH-ID> --json
+papyrus test-case view <TC-ID> --json
+papyrus task view <TASK-ID> --json
+papyrus milestone view <MS-ID> --json
+papyrus release view <REL-ID> --json
+papyrus decision view <ADR-ID> --json
+papyrus rule view <BR-ID> --json
+papyrus glossary view <TERM-ID> --json
+papyrus ui-spec view <UI-ID> --json
+papyrus ui-mockup view <MOCK-ID> --json
+papyrus task list --milestone <MS-ID> --json
+```
+
+Create exactly one milestone. Milestones have no `--ac` option, so put acceptance criteria in the description:
+
+```bash
+papyrus milestone create "<scope title>" \
+  --description - \
+  --reference <REQ-ID> \
+  --reference <NFR-ID> \
+  --reference <TECH-ID> \
+  --reference <TC-ID> \
+  --json <<'EOF'
+<populate from references/MILESTONE-TEMPLATE.md>
+EOF
+```
+
+Assign an existing release only when the scope names it with `--release <REL-ID>`.
+
+Create tasks in blocker-first order:
+
+```bash
+papyrus task create "<task title>" \
+  --milestone <MS-ID> \
+  --ordinal <n> \
+  --depends-on <blocking TASK-ID> \
+  --reference <REQ-ID> \
+  --reference <NFR-ID> \
+  --reference <TECH-ID> \
+  --reference <TC-ID> \
+  --ac "<testable acceptance criterion>" \
+  --label atomic-ticket \
+  --label tracer-bullet \
+  --description - \
+  --json <<'EOF'
+<populate from references/TASK-TEMPLATE.md>
+EOF
+```
+
+Correct planning output only when needed:
+
+```bash
+papyrus milestone edit <MS-ID> --description - --reference <REQ-ID> --json <<'EOF'
+<full milestone body>
+EOF
+papyrus task edit <TASK-ID> --description - --depends-on <TASK-ID> --reference <REQ-ID> --ac "<criterion>" --json <<'EOF'
+<full task body>
+EOF
+```
+
+- `--ac`, `--reference`, and `--depends-on` add values; they do not replace existing ones. Read the record back and do not repeat an existing value.
+- Repeat `--reference`, `--ac`, `--depends-on`, and `--label` for each value.
+- Put milestone acceptance criteria in the description; put task acceptance criteria in `--ac` and references in `--reference`.
+- The task `## Blocked by` section must match `--depends-on` exactly.
+- Do not create or edit requirements, NFRs, specifications, test cases, decisions, rules, glossary entries, UI records, or releases.
+- Do not set `--assignee` unless the scope explicitly names an owner.
+
+If a command or option is missing, run `papyrus --help` or `papyrus <command> --help`.
+
+Stop and report the exact command and error on an unexpected result, a missing record, a create with no ID, a missing milestone assignment, or a dependency that references a missing task.
 
 ## Inputs
 
@@ -35,7 +124,7 @@ Load `papyrus-for-planning` before any Papyrus command. That skill owns command 
 - **Every task carries its full execution context.** Include the applicable requirement text, specification behavior, test-case references, scope boundaries, affected layers, and verification expectations. Prefer module/interface names over file paths; include file paths only when they are essential.
 - **Every task has acceptance criteria.** Derive them from the requirements, technical specifications, and test cases. Each criterion must be testable and traceable to a source.
 - **Do not invent scope, requirements, specifications, test cases, IDs, dependencies, priority, or acceptance criteria.** If required documentation is missing, stop and report the gap.
-- **Managed records are read and written only through `papyrus-for-planning`.**
+- **Managed records are read and written only through the `papyrus` CLI.**
 
 ## Procedure
 
@@ -55,7 +144,7 @@ Do not start reading or writing Papyrus records until the scope statement is cle
 
 Find every document needed to plan the scope, including transitive dependencies.
 
-Use the discovery operations in `papyrus-for-planning` to find:
+Use the discovery commands above to find:
 
 - requirements and NFRs;
 - technical specifications;
@@ -73,7 +162,7 @@ Record the resolved set as the **documentation scope** for this planning session
 
 ### 3. Read the full context
 
-Read the complete body of every document in the documentation scope, not only its title or metadata. Use the read operations in `papyrus-for-planning`.
+Read the complete body of every document in the documentation scope, not only its title or metadata. Use the read commands above.
 
 Pay particular attention to:
 
@@ -112,7 +201,7 @@ A non-code scope may legitimately have no technical specification or test case. 
 
 ### 5. Create exactly one milestone
 
-Use the milestone operation in `papyrus-for-planning`.
+Use the milestone create command above.
 
 Rules:
 
@@ -154,7 +243,7 @@ Every expand, migrate, and contract task must still be independently verifiable.
 
 ### 7. Create tasks in blocker-first order
 
-Use the task operation in `papyrus-for-planning`.
+Use the task create command above.
 
 Order tasks so every blocker is created before its dependents.
 
@@ -194,7 +283,7 @@ The plan is valid only when:
 - the milestone coverage matrix uses the same requirement, specification, and test-case records attached to the milestone;
 - no task contains invented scope or untraceable acceptance criteria.
 
-Use the validation operations in `papyrus-for-planning` to confirm the milestone contents and each task record.
+Use `papyrus milestone view`, `papyrus task list --milestone`, and `papyrus task view` to confirm the milestone contents and each task record.
 
 Fix defects only through Papyrus commands, then re-run the validation.
 

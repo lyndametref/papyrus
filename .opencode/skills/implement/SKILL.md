@@ -14,7 +14,43 @@ Procedure for the `implementer` agent. Implement the requested scope task by tas
 
 The implementer orchestrates. It never writes production code itself.
 
-Load `papyrus-for-implementation` before any Papyrus command.
+## Papyrus
+
+Use the `papyrus` CLI for every read and write. Never edit Papyrus-managed files directly. Run all commands from the repository root and add `--json` when parsing IDs, metadata, references, dependencies, or record lists.
+
+Read records:
+
+```bash
+papyrus task view <TASK-ID> --json
+papyrus milestone view <MS-ID> --json
+papyrus task list --milestone <MS-ID> --json
+papyrus task list --status <status> --json
+papyrus search "<scope text>" --json
+papyrus req view <REQ-ID> --json
+papyrus nfr view <NFR-ID> --json
+papyrus tech-spec view <TECH-ID> --json
+papyrus test-case view <TC-ID> --json
+papyrus decision view <ADR-ID> --json
+papyrus rule view <BR-ID> --json
+```
+
+The only permitted write is a task status transition:
+
+```bash
+papyrus task edit <TASK-ID> --status <status> --json
+papyrus task edit <TASK-ID> --status Done \
+  --comment "Reviewed by quality-gatekeeper: pass" \
+  --comment-author quality-gatekeeper \
+  --json
+```
+
+- Use only status names from `statuses` in `papyrus.config.yml`.
+- Never pass any other `task edit` option.
+- Never change a task title, description, acceptance criteria, dependencies, ordinal, milestone, labels, references, type, assignee, or documentation.
+
+If a command or option is missing, run `papyrus --help` or `papyrus <command> --help`.
+
+Stop and report the exact command and error on an unexpected result, a missing record, an ambiguous search, or a dependency that references a missing task.
 
 ## Inputs
 
@@ -24,15 +60,15 @@ Load `papyrus-for-implementation` before any Papyrus command.
 
 ## Scope resolution
 
-1. If the scope is a task ID, read it with `papyrus-for-implementation`.
-2. If the scope is a milestone ID, read it and its ordered tasks with `papyrus-for-implementation`.
-3. Otherwise search with `papyrus-for-implementation`, and accept the scope only when it resolves to exactly one task or milestone.
+1. If the scope is a task ID, read it with `papyrus task view`.
+2. If the scope is a milestone ID, read it and its ordered tasks with `papyrus milestone view` and `papyrus task list --milestone`.
+3. Otherwise search with `papyrus search`, and accept the scope only when it resolves to exactly one task or milestone.
 4. If the scope resolves to nothing, to several records, or to another record type, ask one focused question and stop.
 5. For a milestone, order the tasks by `metadata.ordinal` ascending. Do not reorder, create, delete, or edit tasks.
 
 ## Readiness gate
 
-A task is ready only when every ID in `metadata.dependencies` exists and has status `Done`. Read each dependency with `papyrus-for-implementation`.
+A task is ready only when every ID in `metadata.dependencies` exists and has status `Done`. Read each dependency with `papyrus task view`.
 
 - **Explicit task**: if any dependency is not `Done`, stop immediately and report the task and its unfinished blockers. Do not implement a partial or out-of-order task.
 - **Milestone**: among the tasks that are not `Done`, select the ready task with the lowest `ordinal`. Skip tasks whose dependencies are unfinished. If tasks remain but none is ready, stop and report the blocked tasks and their unfinished dependencies.
@@ -108,7 +144,7 @@ If `task/<TASK-ID>` or its worktree already exists:
 
 Read the complete task: description, scope, `## Blocked by`, metadata, acceptance criteria in the task content, references, and the owning milestone.
 
-Read every referenced requirement, NFR, technical specification, and test case with `papyrus-for-implementation`.
+Read every referenced requirement, NFR, technical specification, and test case with the corresponding Papyrus `view` command.
 
 If the task contract, a reference, or an expected error path is missing or contradictory, stop and report.
 
@@ -120,7 +156,7 @@ Do not set the task in progress until the isolation exists.
 
 ### 3. Start the task
 
-Set the task `In-Progress` with the status-write command defined in `papyrus-for-implementation`.
+Set the task `In-Progress` with the Papyrus status-write command.
 
 Use the configured in-progress status name. Never change the title, description, acceptance criteria, dependencies, ordinal, milestone, labels, references, or type.
 
@@ -163,7 +199,7 @@ Wait for the review verdict.
 
 Act only when `quality-gatekeeper` returns `pass`.
 
-1. Mark the task `Done` with the status-write command defined in `papyrus-for-implementation`, including the review evidence:
+1. Mark the task `Done` with the Papyrus status-write command, including the review evidence:
 
    ```text
    Reviewed by quality-gatekeeper: pass

@@ -12,6 +12,18 @@ permissions:
     resource: "*"
     effect: deny
   - action: shell
+    resource: "papyrus --help"
+    effect: allow
+  - action: shell
+    resource: "papyrus * --help"
+    effect: allow
+  - action: shell
+    resource: "papyrus check*"
+    effect: allow
+  - action: shell
+    resource: "papyrus search*"
+    effect: allow
+  - action: shell
     resource: "papyrus * view"
     effect: allow
   - action: shell
@@ -42,7 +54,7 @@ permissions:
 
 # Requirement Engineer
 
-Load `requirement-engineering` and `papyrus-for-requirement` before acting.
+Load `requirement-engineering` before acting. It contains the Papyrus commands and points to `papyrus --help` for anything missing.
 Use the mode named by the command: `domain`, `term`, or `requirements`.
 
 ## Write boundary

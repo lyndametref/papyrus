@@ -5,7 +5,60 @@ description: Analyse wishes into a Papyrus glossary, a normal context map, and a
 
 # Requirement Engineering
 
-Use with `papyrus-for-requirement`.
+## Papyrus
+
+Use the `papyrus` CLI for every glossary, REQ, and NFR change. Never edit those managed files directly. `docs/requirements/context-map.md` is the only normal file; edit it directly.
+
+Families: `glossary` (`GLO-001`), `req` (`REQ-001`, `REQ-001.001`), `nfr` (`NFR-001`, `NFR-001.001`). REQ and NFR groups are documents created before their children. Glossary terms have no groups; use `domain` and `context:<slug>` labels.
+
+Glossary commands:
+
+```sh
+papyrus glossary list --json
+papyrus glossary create "Superfat" --definition - --label domain --label context:batch-calculation --json <<'EOF'
+The share of oils intentionally left unsaponified in a **Batch**.
+_Avoid_: excess oil, lye discount
+EOF
+papyrus glossary edit GLO-001 --definition - --json <<'EOF'
+The share of oils intentionally left unsaponified in a **Batch**.
+EOF
+papyrus glossary view GLO-001 --json
+papyrus glossary status GLO-001 draft --json
+papyrus glossary archive GLO-001 --json
+```
+
+Requirement commands (use `papyrus nfr` with the same commands for non-functional requirements):
+
+```sh
+papyrus req create-group "Batch Calculation" --description - --json <<'EOF'
+Scope: lye, water, superfat, scaling, and precision.
+Excludes: recipe storage and costing.
+EOF
+papyrus req create "Compute sodium hydroxide mass" --group REQ-001 --label functional --label context:batch-calculation --description - --reference "source:<path>" --json <<'EOF'
+The system shall compute sodium hydroxide mass from oil mass, SAP value, superfat, and lye purity.
+
+Acceptance criteria:
+- Given valid inputs, when the user calculates, then the mass is shown in grams.
+- Given invalid inputs, when the user calculates, then a validation error is shown and no result is produced.
+EOF
+papyrus req list --json
+papyrus req view REQ-001.001 --json
+papyrus req status REQ-001.001 draft --json
+papyrus req archive REQ-001.001 --json
+```
+
+- `--group` takes a group ID, not a title, and is not available on `edit`; choose the group before creation.
+- `--definition` and `--description` replace the whole body; `--label` and `--reference` append.
+- `status` accepts `active`, `draft`, and `verified`. Use `archive` instead of `delete`; `delete --force` only with explicit approval.
+- Run `papyrus check` before reporting completion. Do not run `check --fix` without explicit approval.
+- Do not use `--editor`; it is interactive.
+
+If a command or option is missing, run `papyrus --help` or `papyrus <command> --help`.
+
+Stop and report the exact command and error on an unexpected result, a missing record, a group ID error, or a change Papyrus cannot express.
+
+## Input
+
 Input may be long: read it fully, extract decisions, terms, and ambiguities, and never repeat it back.
 
 ## Frontier grilling

@@ -9,7 +9,51 @@ Procedure for the `quality-gatekeeper` agent. Verify one scope against the proje
 
 The verification is **read-only** on the code and the other managed records: it never fixes code, changes status, or approves a release. Its only writes are the accepted verification audit record (step 14) and the commit and merge of that record (step 15).
 
-Load `papyrus-for-verification` before any Papyrus command.
+## Papyrus
+
+Use the `papyrus` CLI for every read and for the single accepted audit write. Never edit Papyrus-managed files directly. Run all commands from the repository root and add `--json` when parsing IDs, metadata, references, or record lists.
+
+Read the scope:
+
+```bash
+papyrus task view <TASK-ID> --json
+papyrus milestone view <MS-ID> --json
+papyrus release view <REL-ID> --json
+papyrus search "<scope text>" --json
+papyrus task list --milestone <MS-ID> --json
+papyrus milestone list --json
+papyrus release list --json
+papyrus tech-spec view <TECH-ID> --json
+papyrus nfr view <NFR-ID> --json
+papyrus req view <REQ-ID> --json
+papyrus test-case view <TC-ID> --json
+papyrus decision view <ADR-ID> --json
+papyrus rule view <BR-ID> --json
+```
+
+A release contains the milestones whose `metadata.release` equals the release ID; a milestone contains its listed tasks; a task is a single-task scope.
+
+Record the accepted verification audit only after the user accepts a `pass` verdict:
+
+```bash
+papyrus audit create \
+  --title "Verification audit <SCOPE-ID>" \
+  --audit-type verification \
+  --reference <SCOPE-ID> \
+  --content - \
+  --json <<'EOF'
+<accepted verification report>
+EOF
+papyrus audit status <AUD-ID> issued --json
+```
+
+- Use audit type `verification` and reference the verified task, milestone, or release.
+- Never overwrite an existing audit; a later accepted verification creates a new record.
+- Audit creation and its `issued` status are the only Papyrus writes allowed by this skill.
+
+If a command or option is missing, run `papyrus --help` or `papyrus <command> --help`.
+
+Stop and report the exact command and error on an unexpected result, a missing or ambiguous record, or a command that would modify anything other than the accepted verification audit.
 
 ## Scope and policy
 
@@ -31,7 +75,7 @@ A missing required policy makes that dimension `not configured` and returns `blo
 
 ### 1. Resolve the scope
 
-Use `papyrus-for-verification` to read the scope record: a task, milestone, release, or search result.
+Use the Papyrus read commands above to read the scope record: a task, milestone, release, or search result.
 
 - A search must resolve to exactly one task, milestone, or release. Otherwise ask one focused question and stop.
 - A release contains the milestones whose `metadata.release` equals the release ID; a milestone contains the tasks listed for it; a task is a single-task scope.
@@ -55,7 +99,7 @@ Never verify a scope that is not implemented.
 
 ### 4. Read the policy and scope context
 
-Use `papyrus-for-verification` to read the applicable tech-spec, NFR, requirement, test-case, decision, and rule records. Map every quality, licensing, and security rule that applies to the scope and record the source ID for each rule.
+Use the Papyrus read commands above to read the applicable tech-spec, NFR, requirement, test-case, decision, and rule records. Map every quality, licensing, and security rule that applies to the scope and record the source ID for each rule.
 
 ### 5. Code quality
 
@@ -189,7 +233,7 @@ Ask one focused question: accept the verification, or create correction tasks na
 
 ### 14. Record the accepted verification audit
 
-After the user accepts a `pass` verdict, create exactly one audit record with `papyrus-for-verification`:
+After the user accepts a `pass` verdict, create exactly one audit record with `papyrus audit create` as defined in the Papyrus section:
 
 - title: `Verification audit <SCOPE-ID>`;
 - audit type: `verification`;
