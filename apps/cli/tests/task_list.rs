@@ -5,25 +5,20 @@
 mod common;
 
 use std::io::{BufRead, BufReader};
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use common::{
-    TempProject, assert_contains_all, assert_success, json_stdout, run, stdout, write_file,
+    TempProject, assert_contains_all, assert_success, filtered_ids, initialized, json_stdout,
+    listed_ids, run, stdout, write_file,
 };
 
 #[path = "../../test-fixtures/task/task_markdown.rs"]
 mod task_markdown;
 
 use task_markdown::task;
-
-fn initialized() -> TempProject {
-    let project = TempProject::new();
-    assert_success(&run(&project, &["init", "demo"]));
-    project
-}
 
 fn write_task(project: &TempProject, id: &str, text: &str) {
     write_file(project, &format!("backlog/tasks/{id}.md"), text);
@@ -50,28 +45,6 @@ fn write_at_assignee_task(project: &TempProject, milestone: Option<&str>) {
             &["@alice"],
         ),
     );
-}
-
-fn listed_ids(output: &Output) -> Vec<String> {
-    json_stdout(output)
-        .as_array()
-        .expect("task list json is an array")
-        .iter()
-        .map(|row| {
-            row["id"]
-                .as_str()
-                .expect("task list row carries an id")
-                .to_owned()
-        })
-        .collect()
-}
-
-fn filtered_ids(project: &TempProject, arguments: &[&str]) -> Vec<String> {
-    let mut command = vec!["task", "list", "--json"];
-    command.extend_from_slice(arguments);
-    let output = run(project, &command);
-    assert_success(&output);
-    listed_ids(&output)
 }
 
 #[test]

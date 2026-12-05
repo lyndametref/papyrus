@@ -80,6 +80,13 @@ pub fn assert_success(output: &Output) {
     );
 }
 
+/// Creates an initialized temporary project.
+pub fn initialized() -> TempProject {
+    let project = TempProject::new();
+    assert_success(&run(&project, &["init", "demo"]));
+    project
+}
+
 /// Writes a fixture file under the project directory.
 pub fn write_file(project: &TempProject, relative: &str, contents: &str) {
     let path = project.path().join(relative);
@@ -103,6 +110,30 @@ pub fn assert_contains_all(text: &str, expected: &[&str]) {
     for fragment in expected {
         assert!(text.contains(fragment), "missing {fragment:?} in {text}");
     }
+}
+
+/// Returns the task identifiers from a task-list JSON response, in order.
+pub fn listed_ids(output: &Output) -> Vec<String> {
+    json_stdout(output)
+        .as_array()
+        .expect("task list json is an array")
+        .iter()
+        .map(|row| {
+            row["id"]
+                .as_str()
+                .expect("task list row carries an id")
+                .to_owned()
+        })
+        .collect()
+}
+
+/// Runs `task list --json` with extra arguments and returns the listed identifiers.
+pub fn filtered_ids(project: &TempProject, arguments: &[&str]) -> Vec<String> {
+    let mut command = vec!["task", "list", "--json"];
+    command.extend_from_slice(arguments);
+    let output = run(project, &command);
+    assert_success(&output);
+    listed_ids(&output)
 }
 
 /// Asserts the labels, references, and dates shared by the full view fixtures.
