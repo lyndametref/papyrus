@@ -223,4 +223,34 @@ mod tests {
         config.document_types.insert("release".to_owned(), entry);
         assert!(validate(&config).is_err());
     }
+
+    fn config_with_decision_slug(slug: &str) -> crate::model::Config {
+        let mut config = seed();
+        let entry = config
+            .decision_types
+            .shift_remove("adr")
+            .expect("Seed declares adr");
+        config.decision_types.shift_remove("bdr");
+        config.decision_types.insert(slug.to_owned(), entry);
+        config
+    }
+
+    #[test]
+    fn should_apply_the_document_type_slug_rules_to_decision_types() {
+        for slug in ["dtest", "d-test", "d_test"] {
+            validate(&config_with_decision_slug(slug))
+                .unwrap_or_else(|diagnostics| panic!("{slug}: {diagnostics:?}"));
+        }
+        for slug in ["d.test", "-dtest", "config", "version"] {
+            let diagnostics = validate(&config_with_decision_slug(slug))
+                .expect_err("decision-type slug is invalid");
+            assert!(
+                diagnostics.iter().any(|diagnostic| {
+                    diagnostic.contains(&format!("decision_types.{slug}"))
+                        && diagnostic.contains("invalid slug")
+                }),
+                "{slug}: {diagnostics:?}"
+            );
+        }
+    }
 }

@@ -2,7 +2,7 @@
 id: TASK-005
 title: "Reject decision-type changes that break the decision folder layout"
 created_date: '2026-12-04T20:53:21Z'
-updated_date: '2026-12-04T20:53:21Z'
+updated_date: '2026-12-05T06:17:23Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -16,7 +16,7 @@ references:
   - TC-220
   - TC-221
   - TC-222
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-002
 dependencies:
@@ -112,3 +112,5 @@ none
 - [ ] Removing an empty configured type is accepted.
 - [ ] A decision whose identifier prefix matches no configured decision type is rejected with a validation outcome.
 - [ ] A decision-type slug that violates the document-type character or reserved-name rules is rejected with a validation outcome naming the decision_types entry.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass

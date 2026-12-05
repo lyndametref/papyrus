@@ -2,7 +2,7 @@
 
 use std::fs;
 
-use crate::test_support::TestDir;
+use crate::test_support::{TestDir, write_decision};
 
 use super::{ConfigError, LoadMode, load};
 
@@ -43,7 +43,7 @@ fn should_resolve_global_and_document_type_defaults_when_omitted() {
         &dir,
         "document_types:\n  widget:\n    prefix: WGT\n    directory: widgets/\n",
     );
-    let loaded = load(&path, LoadMode::Tolerant).expect("tolerant load succeeds");
+    let loaded = load(dir.path(), &path, LoadMode::Tolerant).expect("tolerant load succeeds");
     let lines = loaded.list_lines();
     let mut expected: Vec<String> = DEFAULT_LEAVES.lines().map(str::to_owned).collect();
     expected.extend([
@@ -73,7 +73,7 @@ fn should_keep_a_declared_empty_field_sequence_empty() {
         &dir,
         "document_types:\n  widget:\n    prefix: WGT\n    directory: widgets/\n    fields: []\n",
     );
-    let loaded = load(&path, LoadMode::Tolerant).expect("tolerant load succeeds");
+    let loaded = load(dir.path(), &path, LoadMode::Tolerant).expect("tolerant load succeeds");
     let lines = loaded.list_lines();
     assert!(
         !lines
@@ -103,7 +103,7 @@ document_types:
         unexpected: y
 ",
     );
-    let loaded = load(&path, LoadMode::Tolerant).expect("tolerant load succeeds");
+    let loaded = load(dir.path(), &path, LoadMode::Tolerant).expect("tolerant load succeeds");
     let warnings = loaded.warnings();
     for location in [
         "unknown_top",
@@ -123,7 +123,7 @@ fn should_reject_missing_required_keys_in_strict_mode() {
     let dir = TestDir::new();
     let path = dir.path().join("papyrus.config.yml");
     fs::write(&path, "document_types: {}\n").expect("configuration is written");
-    let error = load(&path, LoadMode::Strict).expect_err("required keys are absent");
+    let error = load(dir.path(), &path, LoadMode::Strict).expect_err("required keys are absent");
     let ConfigError::Validation(diagnostics) = error else {
         panic!("expected validation error");
     };
@@ -163,7 +163,7 @@ decision_types:
     directory: ad
 ",
     );
-    let loaded = load(&path, LoadMode::Tolerant).expect("tolerant load succeeds");
+    let loaded = load(dir.path(), &path, LoadMode::Tolerant).expect("tolerant load succeeds");
     let lines = loaded.list_lines();
     assert_in_order(
         &lines,
@@ -203,7 +203,7 @@ document_types:
         key: body
 ",
     );
-    let loaded = load(&path, LoadMode::Tolerant).expect("tolerant load succeeds");
+    let loaded = load(dir.path(), &path, LoadMode::Tolerant).expect("tolerant load succeeds");
     let lines = loaded.list_lines();
     let directory = "document_types.widget.directory:";
     let prefix = "document_types.widget.prefix:";
@@ -224,13 +224,13 @@ document_types:
 fn should_list_an_unknown_field_kind_tolerantly_and_reject_it_strictly() {
     let dir = TestDir::new();
     let path = write_config(&dir, UNKNOWN_KIND);
-    let loaded = load(&path, LoadMode::Tolerant).expect("tolerant load succeeds");
+    let loaded = load(dir.path(), &path, LoadMode::Tolerant).expect("tolerant load succeeds");
     assert!(
         loaded
             .list_lines()
             .contains(&"document_types.widget.fields[description].kind: paragraph".to_owned())
     );
-    let error = load(&path, LoadMode::Strict).expect_err("unknown kind is invalid");
+    let error = load(dir.path(), &path, LoadMode::Strict).expect_err("unknown kind is invalid");
     let ConfigError::Validation(diagnostics) = error else {
         panic!("expected validation error");
     };
@@ -249,7 +249,28 @@ fn should_preserve_unknown_attributes_in_the_source_document() {
         &dir,
         "document_types:\n  widget:\n    prefix: WGT\n    directory: widgets/\n    template: x\n",
     );
-    let loaded = load(&path, LoadMode::Tolerant).expect("tolerant load succeeds");
+    let loaded = load(dir.path(), &path, LoadMode::Tolerant).expect("tolerant load succeeds");
     let source = serde_yaml::to_string(loaded.source()).expect("source serializes");
     assert!(source.contains("template"));
+}
+
+#[test]
+fn should_reject_a_misplaced_decision_in_strict_mode_and_still_load_tolerantly() {
+    let dir = TestDir::new();
+    let path = write_config(
+        &dir,
+        "decision_types:\n  adr:\n    prefix: ADR\n    directory: adr\n",
+    );
+    write_decision(&dir, "decisions/nested/ADR-001-test.md", "ADR-001");
+    let error = load(dir.path(), &path, LoadMode::Strict).expect_err("layout is invalid");
+    let ConfigError::Validation(diagnostics) = error else {
+        panic!("expected validation error");
+    };
+    assert!(
+        diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.contains("ADR-001")),
+        "diagnostics: {diagnostics:?}"
+    );
+    load(dir.path(), &path, LoadMode::Tolerant).expect("repair surface loads");
 }

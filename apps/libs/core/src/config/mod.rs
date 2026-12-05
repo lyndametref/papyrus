@@ -1,5 +1,6 @@
 //! Loading the effective project configuration.
 
+mod decisions;
 mod defaults;
 mod list;
 mod unknown;
@@ -26,11 +27,12 @@ pub enum LoadMode {
 /// A failure while loading the project configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConfigError {
-    /// The configuration could not be read or a path could not be resolved.
+    /// The configuration or a decision-corpus file or folder could not be read,
+    /// or a path could not be resolved inside the project.
     Io(String),
     /// The configuration is not a valid document and cannot be listed.
     Parse(String),
-    /// The effective configuration is invalid.
+    /// The effective configuration or the decision corpus is invalid.
     Validation(Vec<String>),
     /// The effective configuration cannot be serialized for output.
     Serialization(String),
@@ -110,22 +112,33 @@ impl LoadedConfig {
     }
 }
 
-/// Loads a configuration file and resolves its declared defaults.
+/// Loads a configuration file for a project and resolves its declared defaults.
+///
+/// `project_root` is the project directory that relative folders resolve
+/// against; it is also the root of the decision corpus checked at load.
 ///
 /// # Errors
 ///
-/// Returns [`ConfigError::Io`] when the file cannot be read and
+/// Returns [`ConfigError::Io`] when the file or a decision folder cannot be
+/// read or the decision root resolves outside the project, and
 /// [`ConfigError::Parse`] when the text is not UTF-8 YAML.
 /// [`ConfigError::Validation`] is returned only in [`LoadMode::Strict`], when
-/// the effective configuration is invalid; [`LoadMode::Tolerant`] returns the
-/// configuration even when validation reports diagnostics.
-pub fn load(path: &Path, mode: LoadMode) -> Result<LoadedConfig, ConfigError> {
+/// the effective configuration or the decision corpus is invalid;
+/// [`LoadMode::Tolerant`] returns the configuration even when validation
+/// reports diagnostics.
+pub fn load(project_root: &Path, path: &Path, mode: LoadMode) -> Result<LoadedConfig, ConfigError> {
     let source = read_source(path)?;
     let effective = effective_from(&source, path)?;
     let warnings = unknown::collect(&effective);
-    let diagnostics = crate::validation::validate(&effective)
+    let mut diagnostics = crate::validation::validate(&effective)
         .err()
         .unwrap_or_default();
+    decisions::validate(&effective, project_root, &mut diagnostics).map_err(|error| {
+        ConfigError::Io(format!(
+            "{}: {error}",
+            project_root.join(&effective.decision_directory).display()
+        ))
+    })?;
     if mode == LoadMode::Strict && !diagnostics.is_empty() {
         return Err(ConfigError::Validation(diagnostics));
     }
