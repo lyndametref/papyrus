@@ -116,7 +116,7 @@ An entry is a mapping that accepts these keys:
 
 Each slot is one extra list column between Status and Created; its key names the record property it renders. Structural keys and reserved record keys cannot be slots, and a slot cannot repeat.
 
-The order in which entries appear in the configuration is the navigation order. The slug is the only type path segment and API path name; there is no `type_alias` or `api_aliases` key.
+The order in which entries appear in the configuration is the navigation order. The slug is the only type path segment and API path name; there is no `type_alias` or `api_aliases` key. A field key is never all digits: an all-digit key is rejected so it cannot collide with a zero-based selector index.
 
 ## Model Shape
 
@@ -142,7 +142,7 @@ Configuration validation reports every diagnostic in one deterministic pass and 
 
 **Required and duplicated values.** Rejected: a missing `prefix`; a `prefix` repeated across entries; a missing or absolute `directory`; a `directory` outside the project directory; a repeated directory; a repeated slug key.
 
-**Model and field items.** Rejected: a model outside the three; a model shape violation; a field with an unknown `kind` or `verb`, with a reserved key, or with a duplicate key in its role; an empty `values` restriction, or one that is not `record-ids` on a `list` field; a `field_defaults` key naming no declared field.
+**Model and field items.** Rejected: a model outside the three; a model shape violation; a field with an unknown `kind` or `verb`, with a reserved key, with an all-digit key, or with a duplicate key in its role; an empty `values` restriction, or one that is not `record-ids` on a `list` field; a `field_defaults` key naming no declared field.
 
 Reserved keys for field keys and front-matter keys: `id`, `title`, `status`, `labels`, `references`, `created_date`, `updated_date`, `group`, `version`, `kind`, `form`, `path`, `metadata`.
 

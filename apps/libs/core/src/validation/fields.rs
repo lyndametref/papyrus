@@ -4,13 +4,18 @@ use std::collections::HashSet;
 
 use crate::model::{DocumentType, Field, FieldKind, RecordModel, Verb};
 
-use super::rules::is_valid_field_key;
+use super::rules::{is_all_digits, is_valid_field_key};
 
 pub(super) fn validate_sequence(location: &str, fields: &[Field], diagnostics: &mut Vec<String>) {
     let mut keys = HashSet::new();
     for (index, field) in fields.iter().enumerate() {
         let field_location = format!("{location}[{index}]");
-        if !is_valid_field_key(&field.key) {
+        if is_all_digits(&field.key) {
+            diagnostics.push(format!(
+                "{location}[{}].key: field key must not be all digits",
+                field.key
+            ));
+        } else if !is_valid_field_key(&field.key) {
             diagnostics.push(format!(
                 "{field_location}.key: invalid or reserved field key {}",
                 field.key

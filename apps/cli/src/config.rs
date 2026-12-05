@@ -2,8 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use clap::{ArgMatches, Command};
-use papyrus_core::config::{ConfigError, LoadMode};
+use clap::{Arg, ArgMatches, Command};
+use papyrus_core::config::{ConfigError, LoadMode, LoadedConfig};
 
 use crate::{CliError, InitError, ProjectDirSource, project_dir_source};
 
@@ -11,6 +11,16 @@ pub(super) fn command() -> Command {
     Command::new("config")
         .about("Inspect and edit project configuration")
         .subcommand(Command::new("list").about("List the effective configuration"))
+        .subcommand(
+            Command::new("get")
+                .about("Print the effective value of one configuration leaf")
+                .arg(
+                    Arg::new("selector")
+                        .value_name("SELECTOR")
+                        .required(true)
+                        .help("Dotted selector path of one configuration leaf"),
+                ),
+        )
 }
 
 /// The configuration policy that applies to a dispatched command.
@@ -63,16 +73,15 @@ where
 }
 
 pub(super) fn run_config(root: &ArgMatches, config: &ArgMatches) -> Result<(), CliError> {
-    let Some(("list", _)) = config.subcommand() else {
-        return Err(InitError::Usage("config requires a subcommand".to_owned()).into());
-    };
-    let (project_dir, path) = resolve_config_path(root)?;
-    let loaded = papyrus_core::config::load(&project_dir, &path, LoadMode::Tolerant)?;
-    // `--json` shapes the stdout payload only: warnings are diagnostics and
-    // stay plain text on stderr, matching the CLI error report.
-    for warning in loaded.warnings() {
-        eprintln!("warning: unknown attribute {warning}");
+    match config.subcommand() {
+        Some(("list", _)) => run_list(root),
+        Some(("get", get)) => run_get(root, get),
+        _ => Err(InitError::Usage("config requires a subcommand".to_owned()).into()),
     }
+}
+
+fn run_list(root: &ArgMatches) -> Result<(), CliError> {
+    let loaded = load_tolerant(root)?;
     if json_requested(root) {
         let json = loaded
             .list_json()
@@ -84,6 +93,30 @@ pub(super) fn run_config(root: &ArgMatches, config: &ArgMatches) -> Result<(), C
         }
     }
     Ok(())
+}
+
+fn run_get(root: &ArgMatches, get: &ArgMatches) -> Result<(), CliError> {
+    let selector = get
+        .get_one::<String>("selector")
+        .ok_or_else(|| InitError::Usage("config get requires one selector".to_owned()))?;
+    let loaded = load_tolerant(root)?;
+    if json_requested(root) {
+        println!("{}", loaded.get_json(selector)?);
+    } else {
+        println!("{}", loaded.get_text(selector)?);
+    }
+    Ok(())
+}
+
+fn load_tolerant(root: &ArgMatches) -> Result<LoadedConfig, CliError> {
+    let (project_dir, path) = resolve_config_path(root)?;
+    let loaded = papyrus_core::config::load(&project_dir, &path, LoadMode::Tolerant)?;
+    // `--json` shapes the stdout payload only: warnings are diagnostics and
+    // stay plain text on stderr, matching the CLI error report.
+    for warning in loaded.warnings() {
+        eprintln!("warning: unknown attribute {warning}");
+    }
+    Ok(loaded)
 }
 
 fn json_requested(root: &ArgMatches) -> bool {
