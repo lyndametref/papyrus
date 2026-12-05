@@ -2,7 +2,7 @@
 id: TECH-005
 title: "Project Diagnostics (`papyrus check`)"
 created_date: '2026-11-27T20:35:36Z'
-updated_date: '2026-11-27T20:35:36Z'
+updated_date: '2026-12-05T20:33:26Z'
 labels: []
 references:
   - REQ-001.008
@@ -21,18 +21,19 @@ Covers `papyrus check` only: scanned surfaces, findings and severity, configurat
 ## Checked Findings
 
 - Duplicate record identifiers across task, milestone, release, decision, and every configured document type.
-- Self-referential task dependencies and dependency cycles among tasks.
+- Self-referential task `blocked_by` values and `blocked_by` cycles among tasks.
 - Dangling references: a checked reference value resolving to no existing managed record.
+- Wrong-category relationships: a `blocked_by` value resolving to a non-task record, and an `implement` value resolving to a backlog record.
 - Unclaimed records: a Markdown file with managed record metadata that belongs to no configured document type, e.g. after a type was removed from the configuration.
 - Configuration validity, including document-type entries and field specifications.
 
 ### Checked Values
 
-A task's `milestone` and dependencies; a milestone's `release`; every record's `references` list; the values of every list-valued field restricted to record identifiers; a decision's `superseded_by`.
+A task's `milestone` and `blocked_by`; a milestone's `release` and `implement`; every record's `references` list; the values of every list-valued field restricted to record identifiers; a decision's `superseded_by`.
 
 ### Resolution
 
-One identifier space spans all categories, so a record may reference a record of any other category. A reference to an archived record resolves and is not reported. A reference to a deleted record, a never-existing record, or a record whose type is no longer configured does not resolve and is reported.
+One identifier space spans all categories, so a record may reference a record of any other category. A reference to an archived record resolves and is not reported. A reference to a deleted record, a never-existing record, or a record whose type is no longer configured does not resolve and is reported. A legacy `dependencies` or `ordinal` key on a backlog record is preserved and is not reported.
 
 ## Findings and Severity
 
@@ -47,7 +48,7 @@ One identifier space spans all categories, so a record may reference a record of
 
 ## Invalid Configuration
 
-- `check` reports the configuration errors and still runs the checks that do not need the document-type set: duplicate identifiers among task, milestone, release, and decision records, self-references, dependency cycles, and dangling `milestone` and `release` references.
+- `check` reports the configuration errors and still runs the checks that do not need the document-type set: duplicate identifiers among task, milestone, release, and decision records, self-referential `blocked_by` values, `blocked_by` cycles, and dangling `milestone`, `release`, `blocked_by`, and `implement` values.
 - Duplicate document identifiers and unclaimed records are skipped, and the report names each skipped check.
 
 ## Repair (`--fix`)
@@ -55,11 +56,11 @@ One identifier space spans all categories, so a record may reference a record of
 - `--fix` repairs duplicate identifiers and nothing else.
 - Keeper order: earliest valid `created_date`; an undated record ranks after every dated record; a remaining tie takes the lexicographically smallest project-relative path.
 - Every other record carrying the identifier receives a new identifier from the regular allocator, and its file is renamed to the new identifier's stem.
-- `--fix` does not rewrite references; the prompt lists, per planned reassignment, every affected reference with the referring record and field.
+- `--fix` does not rewrite references; the prompt lists, per planned reassignment, every affected reference, including `blocked_by` and `implement` values, with the referring record and field.
 - One confirmation covers the whole plan, and no repair is applied without it or `--force`. `--force` without `--fix` is a usage error.
 - Without a terminal and without `--force`, `--fix` writes nothing and exits with a usage error naming `--force`.
 - Immediately before a repair, `--fix` re-reads the file; a file changed after the scan skips the repair, reported as repair-skipped, and the duplicate finding stays reported.
-- Dangling references, dependency cycles, self-references, configuration findings, and unclaimed records are never repaired.
+- Dangling references, `blocked_by` cycles, self-references, configuration findings, and unclaimed records are never repaired.
 - `--fix` does not migrate folders or rewrite any record beyond a duplicate-identifier reassignment.
 
 ### Refusals
