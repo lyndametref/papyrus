@@ -80,12 +80,14 @@ Triggered by `/analyse`.
 2. If no context map exists, run domain analysis first or report the gap.
 3. Classify each candidate with the table below.
 4. Split compound statements into atomic requirements.
-5. Assign each requirement to a context and a Papyrus group.
+5. Assign each requirement to a context and a group.
 6. Grill until the unequivocality checklist passes.
-7. Create or reuse a REQ group and, when needed, an NFR group per quality attribute or other technical properties; group names match context names.
-8. Create requirements with type and context labels plus source references.
-9. Verify with `list`, `view`, and `papyrus check`.
-10. Update the context map only if contexts or terms changed.
+7. Check the whole requirement corpus for contradiction, grill until the corpus is coherent.
+8. Create or reuse a REQ group and, when needed, an NFR group per quality attribute or other technical properties; group names match context names.
+9. Create requirements with type and context labels plus source references.
+10. Verify with `list`, `view`, and `papyrus check`.
+11. Update the context map only if contexts or terms changed.
+
 
 ## Classification
 
