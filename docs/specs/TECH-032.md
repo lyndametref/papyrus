@@ -2,13 +2,15 @@
 id: TECH-032
 title: "Record Views"
 created_date: '2026-11-27T20:35:44Z'
-updated_date: '2026-11-28T08:25:50Z'
+updated_date: '2026-12-05T20:19:30Z'
 labels: []
 references:
   - REQ-002.002
   - REQ-004.003
   - REQ-005.008
   - REQ-005.017
+  - REQ-002.007
+  - REQ-002.008
 status: verified
 ---
 # TECH-032 Record Views
@@ -35,17 +37,19 @@ Covers the console single-record view for the three record categories: document 
 
 ## Task view
 
-- A task view shows the identifier, title, status, description, acceptance criteria, milestone, assignees, labels, references, dependencies, ordinal, and the created and updated dates.
-- `--ac` prints only the acceptance criteria: one criterion per line in plain text and an array under `--json`.
+- A task view shows the identifier, title, status, description, acceptance criteria, milestone, assignees, labels, references, `blocked_by` dependencies, ordinal, and the created and updated dates.
+- `--ac` shows the identifier and title followed by the numbered acceptance criteria and suppresses the remaining metadata, including the dates.
+- In plain text each numbered criterion occupies its own line. Under `--json` the output is an object carrying `id`, `title`, and the numbered acceptance criteria as an array.
 
 ## Milestone view
 
-- A milestone view shows the identifier, title, status, description, assigned release, acceptance criteria, labels, and references.
-- `--ac` prints only the acceptance criteria: one criterion per line in plain text and an array under `--json`.
+- A milestone view shows the identifier, title, status, description, assigned release, acceptance criteria, `implement` list, labels, references, and the created and updated dates.
+- `--ac` shows the identifier and title followed by the numbered acceptance criteria and suppresses the remaining metadata, including the dates.
+- In plain text each numbered criterion occupies its own line. Under `--json` the output is an object carrying `id`, `title`, and the numbered acceptance criteria as an array.
 
 ## Release view
 
-- A release view shows the identifier, title, status, description, labels, and references.
+- A release view shows the identifier, title, status, description, labels, references, and the created and updated dates.
 
 ## Decision view
 
