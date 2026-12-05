@@ -1,30 +1,16 @@
 //! Plain-text and JSON rendering of one task view.
 
-use super::{Task, TaskError};
-
-/// The part of a task that a view prints.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ViewMode {
-    /// Every documented task field.
-    Full,
-    /// Only the identifier, title, and numbered acceptance criteria.
-    AcceptanceCriteria,
-}
-
-/// How a rendered view is encoded.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OutputFormat {
-    /// Human-readable console text.
-    PlainText,
-    /// Machine-readable JSON values.
-    Json,
-}
+use super::Task;
+use crate::backlog::record::{
+    OutputFormat, RecordError, ViewMode, criterion_texts, encode_json, push_criteria, push_dates,
+    push_description, push_labeled, push_numbered_criteria,
+};
 
 pub(super) fn render(
     task: &Task,
     mode: ViewMode,
     format: OutputFormat,
-) -> Result<String, TaskError> {
+) -> Result<String, RecordError> {
     match format {
         OutputFormat::PlainText => Ok(plain_text(task, mode)),
         OutputFormat::Json => json(task, mode),
@@ -34,48 +20,35 @@ pub(super) fn render(
 fn plain_text(task: &Task, mode: ViewMode) -> String {
     let mut lines = vec![format!("{}: {}", task.id, task.title)];
     if mode == ViewMode::Full {
-        lines.push(format!(
-            "Status: {}",
-            task.status.as_deref().unwrap_or_default()
-        ));
-        lines.push("Description:".to_owned());
-        if let Some(description) = &task.description {
-            lines.extend(description.lines().map(str::to_owned));
-        }
-        lines.push("Acceptance criteria:".to_owned());
-    }
-    lines.extend(
-        task.criteria
-            .iter()
-            .map(|criterion| format!("{}. {}", criterion.number, criterion.text)),
-    );
-    if mode == ViewMode::Full {
-        lines.push(format!(
-            "Milestone: {}",
-            task.milestone.as_deref().unwrap_or_default()
-        ));
-        lines.push(format!("Assignees: {}", task.assignees.join(", ")));
-        lines.push(format!("Labels: {}", task.labels.join(", ")));
-        lines.push(format!("References: {}", task.references.join(", ")));
-        lines.push(format!("Blocked by: {}", task.blocked_by.join(", ")));
-        lines.push(format!(
-            "Created: {}",
-            task.created_date.as_deref().unwrap_or_default()
-        ));
-        lines.push(format!(
-            "Updated: {}",
-            task.updated_date.as_deref().unwrap_or_default()
-        ));
+        push_labeled(
+            &mut lines,
+            "Status",
+            task.status.as_deref().unwrap_or_default(),
+        );
+        push_description(&mut lines, task.description.as_deref());
+        push_criteria(&mut lines, &task.criteria);
+        push_labeled(
+            &mut lines,
+            "Milestone",
+            task.milestone.as_deref().unwrap_or_default(),
+        );
+        push_labeled(&mut lines, "Assignees", &task.assignees.join(", "));
+        push_labeled(&mut lines, "Labels", &task.labels.join(", "));
+        push_labeled(&mut lines, "References", &task.references.join(", "));
+        push_labeled(&mut lines, "Blocked by", &task.blocked_by.join(", "));
+        push_dates(
+            &mut lines,
+            task.created_date.as_deref(),
+            task.updated_date.as_deref(),
+        );
+    } else {
+        push_numbered_criteria(&mut lines, &task.criteria);
     }
     lines.join("\n")
 }
 
-fn json(task: &Task, mode: ViewMode) -> Result<String, TaskError> {
-    let criteria = task
-        .criteria
-        .iter()
-        .map(|criterion| criterion.text.as_str())
-        .collect::<Vec<_>>();
+fn json(task: &Task, mode: ViewMode) -> Result<String, RecordError> {
+    let criteria = criterion_texts(&task.criteria);
     let value = match mode {
         ViewMode::Full => serde_json::json!({
             "id": task.id,
@@ -97,5 +70,5 @@ fn json(task: &Task, mode: ViewMode) -> Result<String, TaskError> {
             "acceptance_criteria": criteria,
         }),
     };
-    serde_json::to_string(&value).map_err(|error| TaskError::Serialization(error.to_string()))
+    encode_json(value)
 }

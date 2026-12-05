@@ -1,5 +1,8 @@
 //! Integration tests for the canonical init prefix and folder prompts.
 
+// TASK-012: this target uses a subset of the shared CLI test helpers in
+// `tests/common`; remove this allowance once the helpers are split per target.
+#[allow(dead_code)]
 mod common;
 
 #[cfg(unix)]

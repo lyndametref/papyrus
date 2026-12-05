@@ -2,7 +2,9 @@
 
 use serde::Deserialize;
 
-use super::{Task, TaskError, body};
+use super::Task;
+use super::body::{criteria, description};
+use crate::backlog::record::{RecordError, parse_front_matter};
 
 #[derive(Deserialize)]
 struct FrontMatter {
@@ -26,16 +28,14 @@ struct FrontMatter {
     updated_date: Option<String>,
 }
 
-pub(super) fn parse(text: &str) -> Result<Task, TaskError> {
-    let (yaml, body) = split_front_matter(text)?;
-    let front: FrontMatter = serde_yaml::from_str(&quote_at_scalars(yaml))
-        .map_err(|error| TaskError::Parse(format!("front matter: {error}")))?;
+pub(super) fn parse(text: &str) -> Result<Task, RecordError> {
+    let (front, body) = parse_front_matter::<FrontMatter>(text)?;
     Ok(Task {
         id: front.id,
         title: front.title,
         status: front.status,
-        description: body::description(body),
-        criteria: body::criteria(body),
+        description: description(body),
+        criteria: criteria(body),
         milestone: front.milestone,
         assignees: front.assignee,
         labels: front.labels,
@@ -44,42 +44,4 @@ pub(super) fn parse(text: &str) -> Result<Task, TaskError> {
         created_date: front.created_date,
         updated_date: front.updated_date,
     })
-}
-
-fn split_front_matter(text: &str) -> Result<(&str, &str), TaskError> {
-    let mut lines = text.split_inclusive('\n');
-    let Some(first) = lines.next() else {
-        return Err(TaskError::Parse("record is empty".to_owned()));
-    };
-    if super::line_without_eol(first) != "---" {
-        return Err(TaskError::Parse(
-            "record does not start with a front-matter block".to_owned(),
-        ));
-    }
-    let mut offset = first.len();
-    let start = offset;
-    for line in lines {
-        if super::line_without_eol(line) == "---" {
-            return Ok((&text[start..offset], &text[offset + line.len()..]));
-        }
-        offset += line.len();
-    }
-    Err(TaskError::Parse(
-        "front-matter block is not closed".to_owned(),
-    ))
-}
-
-/// Quotes a list item whose scalar begins with the YAML-reserved `@` indicator.
-fn quote_at_scalars(yaml: &str) -> String {
-    yaml.lines()
-        .map(|line| {
-            let trimmed = line.trim_start();
-            let indent = &line[..line.len() - trimmed.len()];
-            match trimmed.strip_prefix("- @") {
-                Some(rest) => format!("{indent}- \"@{rest}\""),
-                None => line.to_owned(),
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
 }

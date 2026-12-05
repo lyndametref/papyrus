@@ -28,6 +28,16 @@ pub(crate) fn demo_config() -> crate::model::Config {
     config
 }
 
+/// Asserts that a rendered view parses to the expected JSON value.
+pub(crate) fn assert_json(
+    rendered: Result<String, crate::backlog::record::RecordError>,
+    expected: serde_json::Value,
+) {
+    let rendered = rendered.expect("view renders");
+    let value: serde_json::Value = serde_json::from_str(&rendered).expect("output is json");
+    assert_eq!(value, expected);
+}
+
 /// A unique temporary directory removed when dropped.
 pub struct TestDir {
     path: PathBuf,
