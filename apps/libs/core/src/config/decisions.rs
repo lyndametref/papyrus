@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 use crate::model::Config;
 use crate::sanitize;
 
+use super::path::resolve_existing_ancestor;
+
 /// Appends one diagnostic for every managed decision the configuration misplaces.
 ///
 /// # Errors
@@ -93,22 +95,6 @@ fn resolve_decision_root(
         return Ok(None);
     }
     Ok(Some(resolved))
-}
-
-/// Canonicalizes the path or its nearest existing ancestor.
-fn resolve_existing_ancestor(path: &Path) -> io::Result<PathBuf> {
-    let mut current = path;
-    loop {
-        match std::fs::canonicalize(current) {
-            Ok(resolved) => return Ok(resolved),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                current = current.parent().ok_or_else(|| {
-                    io::Error::new(io::ErrorKind::NotFound, "no existing ancestor")
-                })?;
-            }
-            Err(error) => return Err(error),
-        }
-    }
 }
 
 #[derive(serde::Deserialize)]

@@ -2,7 +2,7 @@
 id: TASK-010
 title: "Relocate folders atomically during config set"
 created_date: '2026-12-04T20:54:14Z'
-updated_date: '2026-12-04T20:54:14Z'
+updated_date: '2026-12-05T10:41:56Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -15,7 +15,7 @@ references:
   - TECH-002
   - TC-186
   - TC-188
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-002
 dependencies:
@@ -108,3 +108,5 @@ none
 - [ ] On success the source folder is removed once it is empty.
 - [ ] The four folder keys are handled: a document type's directory, backlog_directory, decision_directory, and doc_directory.
 - [ ] No moved path resolves outside the project directory.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass

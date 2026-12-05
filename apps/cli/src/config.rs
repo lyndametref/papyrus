@@ -163,6 +163,9 @@ fn print_outcome(root: &ArgMatches, outcome: &ConfigOutcome) -> Result<(), CliEr
     } else {
         println!("{}", outcome.line());
     }
+    if let Some(note) = outcome.note() {
+        eprintln!("warning: {note}");
+    }
     Ok(())
 }
 

@@ -100,6 +100,7 @@ pub(super) fn unset(
     Ok(ConfigOutcome {
         selector: selector.to_owned(),
         value: change.value,
+        note: None,
     })
 }
 

@@ -8,7 +8,8 @@ use crate::model::Config;
 
 use super::list::PathStep;
 use super::{
-    ConfigError, ConfigOutcome, LoadedConfig, effective_from, selector, validate_effective,
+    ConfigError, ConfigOutcome, LoadedConfig, effective_from, relocate, selector,
+    validate_effective,
 };
 
 /// The validated result of applying one change, before it is written.
@@ -28,15 +29,33 @@ pub(super) fn set(
     value: &str,
 ) -> Result<ConfigOutcome, ConfigError> {
     let change = plan_change(loaded, project_root, path, selector, value)?;
-    // TASK-010 intercepts a folder-valued selector here, after validation and
-    // before the generic document write, so relocation precedes persistence.
+    let moved = relocate_folder(loaded, project_root, selector, &change.effective)?;
     write_source(path, &change.source, change.flow.as_deref())?;
     loaded.source = change.source;
     loaded.effective = change.effective;
     Ok(ConfigOutcome {
         selector: selector.to_owned(),
         value: change.value,
+        note: moved
+            .filter(|report| report.non_atomic)
+            .map(|_| format!("{selector}: the folder move was not atomic")),
     })
+}
+
+/// Moves the whole folder when `selector` addresses a changed folder key.
+fn relocate_folder(
+    loaded: &LoadedConfig,
+    project_root: &Path,
+    selector: &str,
+    effective: &Config,
+) -> Result<Option<relocate::MoveReport>, ConfigError> {
+    let Some(key) = relocate::FolderKey::parse(selector) else {
+        return Ok(None);
+    };
+    let Some((source, destination)) = key.pair(loaded.effective(), effective, project_root) else {
+        return Ok(None);
+    };
+    relocate::relocate(project_root, selector, &source, &destination).map(Some)
 }
 
 /// Resolves, assigns, and validates one change without writing it.
