@@ -1,13 +1,19 @@
 //! The task command family and its identifier shorthand.
 
+use std::io::IsTerminal;
 use std::path::Path;
+use std::thread;
+use std::time::Duration;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
-use papyrus_core::backlog::record::is_identifier;
+use papyrus_core::backlog::record::{OutputFormat, is_identifier};
 use papyrus_core::backlog::task::{FILTERS, SortField, Task, TaskListOptions};
 use papyrus_core::model::Config;
 
 use crate::{CliError, InitError, config, view};
+
+/// How long a watched task list waits between record reads.
+const WATCH_INTERVAL: Duration = Duration::from_millis(200);
 
 pub(super) fn command() -> Command {
     Command::new("task")
@@ -47,6 +53,12 @@ fn list_command() -> Command {
                 .long("sort")
                 .value_name("FIELD")
                 .help(format!("Sort by {}", SortField::names())),
+        )
+        .arg(
+            Arg::new("watch")
+                .long("watch")
+                .action(ArgAction::SetTrue)
+                .help("Keep the list open and refresh when records change"),
         )
 }
 
@@ -105,12 +117,55 @@ fn run_list(
     list: &ArgMatches,
 ) -> Result<(), CliError> {
     let options = list_options(list)?;
-    let tasks = Task::list(project_dir, config, &options)?;
-    let rendered = Task::render_list(&tasks, view::format(root))?;
+    let format = view::format(root);
+    if list.get_flag("watch") {
+        return watch(project_dir, config, &options, format);
+    }
+    let rendered = render_list(project_dir, config, &options, format)?;
     if !rendered.is_empty() {
         println!("{rendered}");
     }
     Ok(())
+}
+
+/// Reads the records again and renders the task list with the given options.
+fn render_list(
+    project_dir: &Path,
+    config: &Config,
+    options: &TaskListOptions,
+    format: OutputFormat,
+) -> Result<String, CliError> {
+    let tasks = Task::list(project_dir, config, options)?;
+    Ok(Task::render_list(&tasks, format)?)
+}
+
+/// Keeps the list open, repainting it whenever the rendered rows change.
+fn watch(
+    project_dir: &Path,
+    config: &Config,
+    options: &TaskListOptions,
+    format: OutputFormat,
+) -> Result<(), CliError> {
+    let mut shown: Option<String> = None;
+    loop {
+        let rendered = render_list(project_dir, config, options, format)?;
+        if shown.as_deref() != Some(rendered.as_str()) {
+            let first = shown.is_none();
+            repaint(&rendered, !first);
+            shown = Some(rendered);
+        }
+        thread::sleep(WATCH_INTERVAL);
+    }
+}
+
+/// Prints one rendered list, clearing a terminal before a refresh.
+fn repaint(rendered: &str, clear: bool) {
+    if clear && std::io::stdout().is_terminal() {
+        print!("\x1b[2J\x1b[H");
+    }
+    if !rendered.is_empty() {
+        println!("{rendered}");
+    }
 }
 
 fn list_options(list: &ArgMatches) -> Result<TaskListOptions, CliError> {
