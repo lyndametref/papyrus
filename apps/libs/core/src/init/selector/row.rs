@@ -64,7 +64,7 @@ pub(crate) fn build_rows(config: &Config) -> Vec<Row> {
         group: RowGroup::Documents,
         slug: Some(slug.clone()),
         name: entry.record_name.clone().unwrap_or_else(|| slug.clone()),
-        kind: model_label(entry.model).to_owned(),
+        kind: model_label(&entry.model),
         prefix: entry.prefix.clone(),
         folder: join_folder(&config.doc_directory, &entry.directory),
         locked: false,
@@ -120,11 +120,12 @@ fn backlog_row(name: &str, prefix: &str, folder: &str) -> Row {
     }
 }
 
-fn model_label(model: RecordModel) -> &'static str {
+fn model_label(model: &RecordModel) -> String {
     match model {
-        RecordModel::Simple => "simple-record",
-        RecordModel::Grouped => "grouped-record",
-        RecordModel::Formatted => "formatted-record",
+        RecordModel::Simple => "simple-record".to_owned(),
+        RecordModel::Grouped => "grouped-record".to_owned(),
+        RecordModel::Formatted => "formatted-record".to_owned(),
+        RecordModel::Other(value) => value.clone(),
     }
 }
 

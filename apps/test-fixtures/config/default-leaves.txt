@@ -1,0 +1,7 @@
+project_name: demo
+task_prefix: TASK
+milestone_prefix: MS
+release_prefix: REL
+id_padding: 3
+default_status: ToDo
+statuses[0].name: ToDo

@@ -16,7 +16,7 @@ pub(super) fn validate_entry(location: &str, entry: &DocumentType, diagnostics: 
 }
 
 fn validate_model_shape(location: &str, entry: &DocumentType, diagnostics: &mut Vec<String>) {
-    match entry.model {
+    match &entry.model {
         RecordModel::Simple => {
             if entry.group.is_some() || entry.member.is_some() {
                 diagnostics.push(format!(
@@ -37,6 +37,9 @@ fn validate_model_shape(location: &str, entry: &DocumentType, diagnostics: &mut 
             }
         }
         RecordModel::Formatted => validate_formatted_shape(location, entry, diagnostics),
+        RecordModel::Other(value) => diagnostics.push(format!(
+            "{location}.model: {value} must be simple-record, grouped-record, or formatted-record"
+        )),
     }
 }
 

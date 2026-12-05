@@ -1,0 +1,4 @@
+project_name: demo
+backlog_directory: backlog/
+decision_directory: decisions/
+doc_directory: docs/

@@ -1,0 +1,7 @@
+document_types:
+  widget:
+    prefix: WGT
+    directory: widgets/
+    fields:
+      - key: description
+        kind: paragraph

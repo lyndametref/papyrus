@@ -1,0 +1,156 @@
+//! Loading the effective project configuration.
+
+mod defaults;
+mod list;
+mod unknown;
+
+#[cfg(test)]
+mod registry_tests;
+#[cfg(test)]
+mod tests;
+
+use std::fmt;
+use std::path::Path;
+
+use crate::model::Config;
+
+/// How strictly the loader treats an invalid configuration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoadMode {
+    /// Reject an invalid configuration with a validation outcome.
+    Strict,
+    /// Return the effective configuration with its diagnostics for repair commands.
+    Tolerant,
+}
+
+/// A failure while loading the project configuration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConfigError {
+    /// The configuration could not be read or a path could not be resolved.
+    Io(String),
+    /// The configuration is not a valid document and cannot be listed.
+    Parse(String),
+    /// The effective configuration is invalid.
+    Validation(Vec<String>),
+    /// The effective configuration cannot be serialized for output.
+    Serialization(String),
+}
+
+impl ConfigError {
+    /// Returns the process exit code for this failure.
+    #[must_use]
+    pub fn exit_code(&self) -> u8 {
+        match self {
+            Self::Io(_) | Self::Serialization(_) => 1,
+            Self::Parse(_) | Self::Validation(_) => 4,
+        }
+    }
+}
+
+impl fmt::Display for ConfigError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io(message) | Self::Parse(message) | Self::Serialization(message) => {
+                formatter.write_str(message)
+            }
+            Self::Validation(diagnostics) => formatter.write_str(&diagnostics.join("; ")),
+        }
+    }
+}
+
+impl std::error::Error for ConfigError {}
+
+/// A configuration loaded from disk with every declared default resolved.
+#[derive(Debug)]
+pub struct LoadedConfig {
+    source: serde_yaml::Value,
+    effective: Config,
+    warnings: Vec<String>,
+}
+
+impl LoadedConfig {
+    /// Returns the source document exactly as parsed from the file.
+    #[must_use]
+    pub fn source(&self) -> &serde_yaml::Value {
+        &self.source
+    }
+
+    /// Returns the effective configuration with defaults resolved.
+    #[must_use]
+    pub fn effective(&self) -> &Config {
+        &self.effective
+    }
+
+    /// Returns one warning location per unknown attribute.
+    #[must_use]
+    pub fn warnings(&self) -> &[String] {
+        &self.warnings
+    }
+
+    /// Returns one line per effective configuration leaf.
+    #[must_use]
+    pub fn list_lines(&self) -> Vec<String> {
+        list::leaves(&self.effective, &self.source)
+            .iter()
+            .map(list::Leaf::line)
+            .collect()
+    }
+
+    /// Returns the effective leaves as a JSON array of path and value objects.
+    ///
+    /// # Errors
+    ///
+    /// Returns a serialization error when the leaves cannot be encoded.
+    pub fn list_json(&self) -> Result<String, serde_json::Error> {
+        let leaves: Vec<_> = list::leaves(&self.effective, &self.source)
+            .into_iter()
+            .map(|leaf| serde_json::json!({ "path": leaf.selector, "value": leaf.value }))
+            .collect();
+        serde_json::to_string(&leaves)
+    }
+}
+
+/// Loads a configuration file and resolves its declared defaults.
+///
+/// # Errors
+///
+/// Returns [`ConfigError::Io`] when the file cannot be read and
+/// [`ConfigError::Parse`] when the text is not UTF-8 YAML.
+/// [`ConfigError::Validation`] is returned only in [`LoadMode::Strict`], when
+/// the effective configuration is invalid; [`LoadMode::Tolerant`] returns the
+/// configuration even when validation reports diagnostics.
+pub fn load(path: &Path, mode: LoadMode) -> Result<LoadedConfig, ConfigError> {
+    let source = read_source(path)?;
+    let effective = effective_from(&source, path)?;
+    let warnings = unknown::collect(&effective);
+    let diagnostics = crate::validation::validate(&effective)
+        .err()
+        .unwrap_or_default();
+    if mode == LoadMode::Strict && !diagnostics.is_empty() {
+        return Err(ConfigError::Validation(diagnostics));
+    }
+    Ok(LoadedConfig {
+        source,
+        effective,
+        warnings,
+    })
+}
+
+fn read_source(path: &Path) -> Result<serde_yaml::Value, ConfigError> {
+    let bytes = std::fs::read(path)
+        .map_err(|error| ConfigError::Io(format!("{}: {error}", path.display())))?;
+    let text = String::from_utf8(bytes)
+        .map_err(|error| ConfigError::Parse(format!("{}: {error}", path.display())))?;
+    serde_yaml::from_str(&text)
+        .map_err(|error| ConfigError::Parse(format!("{}: {error}", path.display())))
+}
+
+fn effective_from(source: &serde_yaml::Value, path: &Path) -> Result<Config, ConfigError> {
+    // The parsed source is cloned so `LoadedConfig` can keep it verbatim: later
+    // writes need the exact source document, including unknown attributes,
+    // while deserializing the model consumes its input.
+    let mut effective: Config = serde_yaml::from_value(source.clone())
+        .map_err(|error| ConfigError::Parse(format!("{}: {error}", path.display())))?;
+    defaults::apply(&mut effective);
+    Ok(effective)
+}

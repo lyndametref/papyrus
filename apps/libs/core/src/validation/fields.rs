@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use crate::model::{DocumentType, Field, FieldKind, RecordModel};
+use crate::model::{DocumentType, Field, FieldKind, RecordModel, Verb};
 
 use super::rules::is_valid_field_key;
 
@@ -44,6 +44,11 @@ pub(super) fn validate_defaults(
 }
 
 fn validate_field_shape(location: &str, field: &Field, diagnostics: &mut Vec<String>) {
+    if let FieldKind::Other(value) = &field.kind {
+        diagnostics.push(format!(
+            "{location}.kind: {value} must be text, multiline, or list"
+        ));
+    }
     if field
         .heading
         .as_deref()
@@ -55,8 +60,13 @@ fn validate_field_shape(location: &str, field: &Field, diagnostics: &mut Vec<Str
     }
     if let Some(verbs) = &field.verbs {
         let mut seen = HashSet::new();
-        for verb in verbs {
-            if !seen.insert(*verb) {
+        for (index, verb) in verbs.iter().enumerate() {
+            if let Verb::Other(value) = verb {
+                diagnostics.push(format!(
+                    "{location}.verbs[{index}]: {value} must be create or edit"
+                ));
+            }
+            if !seen.insert(verb) {
                 diagnostics.push(format!("{location}.verbs: duplicate verb"));
             }
         }

@@ -78,6 +78,24 @@ fn should_conflict_without_force_and_change_no_file() {
 }
 
 #[test]
+fn should_fail_validation_before_init_work_for_plain_init_with_an_invalid_configuration() {
+    let project = TempProject::new();
+    fs::write(project.config_path(), "widget:\n  kind: invalid\n")
+        .expect("invalid configuration is written");
+    let before = fs::read(project.config_path()).expect("configuration exists");
+    let output = run(&project, &["init", "other"]);
+    assert_eq!(output.status.code(), Some(4));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("project_name"), "stderr: {stderr}");
+    assert!(!stderr.contains("already exists"), "stderr: {stderr}");
+    assert_eq!(
+        fs::read(project.config_path()).expect("configuration exists"),
+        before
+    );
+    assert!(!project.path().join("backlog").exists());
+}
+
+#[test]
 fn should_replace_an_invalid_configuration_with_force() {
     let project = TempProject::new();
     assert_success(&run(&project, &["init", "demo"]));
