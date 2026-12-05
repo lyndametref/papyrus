@@ -9,7 +9,7 @@ mod config_support;
 
 use std::fs;
 
-use common::{TempProject, config_text, run, stderr, write_decision};
+use common::{TempProject, assert_success, config_text, run, stderr, write_decision};
 use config_support::{
     assert_file_unchanged, assert_selector_validation, assert_validation_outcome, run_set,
     widget_project, write_config,
@@ -46,6 +46,49 @@ fn should_refuse_a_scalar_value_with_an_embedded_newline() {
 
     let output = run_set(&project, "document_types.widget.summary", "first\nsecond");
     assert_selector_validation(&project, &before, &output, "document_types.widget.summary");
+}
+
+#[test]
+fn should_refuse_a_list_value_with_a_control_character() {
+    let project = widget_project();
+    let before = fs::read(project.config_path()).expect("configuration reads");
+
+    let output = run_set(&project, "document_types.widget.slots", "status,\tlabels");
+    assert_selector_validation(&project, &before, &output, "document_types.widget.slots");
+}
+
+#[test]
+fn should_refuse_an_empty_slots_value_and_leave_the_list_unchanged() {
+    let project = widget_project();
+    assert_success(&run_set(
+        &project,
+        "document_types.widget.slots",
+        "status,labels",
+    ));
+    let before = fs::read(project.config_path()).expect("configuration reads");
+
+    let output = run_set(&project, "document_types.widget.slots", "");
+    assert_validation_outcome(&output);
+    let message = stderr(&output);
+    assert!(
+        message.contains("document_types.widget.slots"),
+        "stderr: {message}"
+    );
+    assert_file_unchanged(&project, &before);
+}
+
+#[test]
+fn should_refuse_comma_separated_statuses_and_fields_values() {
+    let project = widget_project();
+    let before = fs::read(project.config_path()).expect("configuration reads");
+
+    for (selector, value) in [
+        ("document_types.widget.statuses", "draft,review"),
+        ("document_types.widget.fields", "content,meta"),
+    ] {
+        let output = run(&project, &["config", "set", selector, value]);
+        assert_selector_validation(&project, &before, &output, selector);
+    }
 }
 
 #[test]
