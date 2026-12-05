@@ -1,6 +1,7 @@
 //! Loading and rendering one release record.
 
 mod front_matter;
+mod list;
 mod render;
 
 pub use super::record::OutputFormat;
@@ -64,5 +65,24 @@ impl Release {
     /// Returns [`RecordError::Serialization`] when the JSON encoding fails.
     pub fn render(&self, format: OutputFormat) -> Result<String, RecordError> {
         render::render(self, format)
+    }
+
+    /// Loads the active releases, excluding archived records.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RecordError::Io`] when the release folder or a release file
+    /// cannot be read, and [`RecordError::Parse`] when a release is invalid.
+    pub fn list(project_root: &Path, config: &Config) -> Result<Vec<Self>, RecordError> {
+        list::load(project_root, config)
+    }
+
+    /// Renders release list rows as plain text or JSON values.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RecordError::Serialization`] when the JSON encoding fails.
+    pub fn render_list(releases: &[Self], format: OutputFormat) -> Result<String, RecordError> {
+        list::render(releases, format)
     }
 }
