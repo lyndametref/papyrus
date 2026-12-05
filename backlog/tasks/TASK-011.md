@@ -2,7 +2,7 @@
 id: TASK-011
 title: "View a task with its full metadata and acceptance criteria"
 created_date: '2026-12-05T20:41:50Z'
-updated_date: '2026-12-05T20:43:36Z'
+updated_date: '2026-12-05T21:25:44Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -20,7 +20,7 @@ references:
   - TC-242
   - TC-245
   - REQ-001.004
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-003
 dependencies: []
@@ -116,3 +116,5 @@ none
 - [ ] An archived task remains viewable with its stored status.
 - [ ] A task whose front matter carries @-prefixed assignees parses without defaulting, and the view reports the stored title, status, assignee, milestone, labels, and blocked_by.
 - [ ] Under --json, the full task view carries the record values without console formatting.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass

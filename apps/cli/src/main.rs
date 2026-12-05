@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
+use papyrus_core::backlog::task::TaskError;
 use papyrus_core::config::ConfigError;
 use papyrus_core::init::selector::{
     self, ByteKeySource, SelectorState, SizeSource, SttySizeSource, SttyTerminalMode,
@@ -16,6 +17,7 @@ use papyrus_core::{
 };
 
 mod config;
+mod task;
 
 fn main() -> ExitCode {
     let matches = match command().try_get_matches() {
@@ -37,6 +39,7 @@ fn command() -> Command {
         .about("Papyrus project and record tooling")
         .subcommand(init_command())
         .subcommand(config::command())
+        .subcommand(task::command())
 }
 
 fn global_arguments(command: Command) -> Command {
@@ -62,6 +65,13 @@ fn global_arguments(command: Command) -> Command {
                 .help("Machine-readable JSON output")
                 .global(true),
         )
+        .arg(
+            Arg::new("no-color")
+                .long("no-color")
+                .action(ArgAction::SetTrue)
+                .help("Disable ANSI colour output")
+                .global(true),
+        )
 }
 
 fn init_command() -> Command {
@@ -81,9 +91,10 @@ fn run(matches: &ArgMatches) -> Result<(), CliError> {
         return Err(InitError::Usage("a command is required".to_owned()).into());
     };
     let surface = config::command_surface(matches, name, sub_matches);
-    config::dispatch(matches, surface, || match name {
+    config::dispatch(matches, surface, |loaded| match name {
         "init" => run_init(matches, sub_matches).map_err(CliError::from),
         "config" => config::run_config(matches, sub_matches),
+        "task" => task::run_task(matches, sub_matches, loaded),
         other => Err(InitError::Usage(format!("unknown command {other}")).into()),
     })
 }
@@ -102,7 +113,7 @@ fn run_init(root: &ArgMatches, init: &ArgMatches) -> Result<(), InitError> {
     let project_dir = resolve_project_dir(dir.map(String::as_str))?;
     let stdin_terminal = io::stdin().is_terminal();
     let mut reader = BufReader::new(io::stdin());
-    let selection = select_record_types(name, &mut reader)?;
+    let selection = select_record_types(name, &mut reader, color_enabled(root))?;
     let request = InitRequest {
         project_dir,
         project_name: name.clone(),
@@ -140,6 +151,7 @@ fn project_dir_source(explicit: Option<&str>) -> Result<ProjectDirSource, std::i
 fn select_record_types(
     project_name: &str,
     reader: &mut impl BufRead,
+    color: bool,
 ) -> Result<InitSelection, InitError> {
     validate_name(project_name)
         .map_err(|reason| InitError::Validation(vec![format!("project_name: {reason}")]))?;
@@ -147,7 +159,6 @@ fn select_record_types(
         .map_err(|error| InitError::Runtime(format!("compiled Seed is invalid: {error}")))?;
     config.project_name = project_name.to_owned();
     let mut state = SelectorState::from_config(&config);
-    let color = std::env::var_os("NO_COLOR").is_none();
     if interactive_available() {
         let mut keys = ByteKeySource::new(io::stdin());
         let mut mode = SttyTerminalMode::new();
@@ -189,12 +200,19 @@ fn runtime(error: std::io::Error) -> InitError {
     InitError::Runtime(error.to_string())
 }
 
+/// Returns whether ANSI colour output is enabled for this run.
+fn color_enabled(root: &ArgMatches) -> bool {
+    !root.get_flag("no-color") && std::env::var_os("NO_COLOR").is_none()
+}
+
 /// A command failure with its process exit code.
 enum CliError {
     /// A project initialization failure.
     Init(InitError),
     /// A configuration loading failure.
     Config(ConfigError),
+    /// A backlog record loading or rendering failure.
+    Task(TaskError),
 }
 
 impl CliError {
@@ -202,6 +220,7 @@ impl CliError {
         match self {
             Self::Init(error) => error.exit_code(),
             Self::Config(error) => error.exit_code(),
+            Self::Task(error) => error.exit_code(),
         }
     }
 }
@@ -218,6 +237,12 @@ impl From<ConfigError> for CliError {
     }
 }
 
+impl From<TaskError> for CliError {
+    fn from(error: TaskError) -> Self {
+        Self::Task(error)
+    }
+}
+
 fn report(error: &CliError) {
     match error {
         CliError::Init(InitError::Validation(diagnostics))
@@ -229,5 +254,19 @@ fn report(error: &CliError) {
         CliError::Init(InitError::Interrupted) => eprintln!("{}", InitError::Interrupted),
         CliError::Init(other) => eprintln!("error: {other}"),
         CliError::Config(other) => eprintln!("error: {other}"),
+        CliError::Task(other) => eprintln!("error: {other}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{color_enabled, command};
+
+    #[test]
+    fn should_disable_colour_when_no_color_is_requested() {
+        let matches = command()
+            .try_get_matches_from(["papyrus", "--no-color", "config", "list"])
+            .expect("test arguments are valid");
+        assert!(!color_enabled(&matches));
     }
 }
