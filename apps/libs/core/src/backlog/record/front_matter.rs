@@ -31,6 +31,8 @@ pub(crate) struct CommonFrontMatter {
 
 /// Parses one record's front matter and returns it with the remaining body.
 pub(crate) fn parse<T: DeserializeOwned>(text: &str) -> Result<(T, &str), RecordError> {
+    #[cfg(feature = "test-instrumentation")]
+    crate::test_instrumentation::record_parse();
     let (yaml, body) = split(text)?;
     let front = serde_yaml::from_str(&quote_at_scalars(yaml))
         .map_err(|error| RecordError::Parse(format!("front matter: {error}")))?;

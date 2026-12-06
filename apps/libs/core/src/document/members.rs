@@ -1,7 +1,6 @@
 //! Listing the members of one grouped-record group.
 
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::Path;
 
 use serde_yaml::{Mapping, Value};
@@ -43,8 +42,7 @@ pub(super) fn compare_member_ids(left: &str, right: &str) -> std::cmp::Ordering 
 }
 
 fn read_member(path: &Path) -> Result<Option<Member>, RecordError> {
-    let text = fs::read_to_string(path)
-        .map_err(|error| RecordError::Io(format!("{}: {error}", path.display())))?;
+    let text = super::record::read_text(path)?;
     let Ok((mut mapping, _)) = parse_front_matter::<Mapping>(&text) else {
         return Ok(None);
     };

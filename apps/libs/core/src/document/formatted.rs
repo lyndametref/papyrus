@@ -47,6 +47,8 @@ impl FormattedRecord {
 
 /// Reads the HTML title and the metadata comment of a formatted record.
 pub(super) fn parse(id: &str, text: &str) -> Result<FormattedRecord, RecordError> {
+    #[cfg(feature = "test-instrumentation")]
+    crate::test_instrumentation::record_parse();
     let title = title(text).ok_or_else(|| parse_error("missing HTML <title> element"))?;
     let (status, references) = metadata(text)?;
     Ok(FormattedRecord {

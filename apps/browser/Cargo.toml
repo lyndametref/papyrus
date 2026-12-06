@@ -17,5 +17,8 @@ path = "src/main.rs"
 papyrus-core = { workspace = true }
 serde_yaml = "0.9"
 
+[dev-dependencies]
+papyrus-core = { workspace = true, features = ["test-instrumentation"] }
+
 [lints]
 workspace = true

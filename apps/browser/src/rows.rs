@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use papyrus_core::backlog::record::RecordError;
-use papyrus_core::document::{DocumentRecord, DocumentRow, FieldValue, FormattedRecord};
+use papyrus_core::document::{DocumentRow, FieldValue};
 use papyrus_core::model::{Config, RecordModel};
 
 use crate::descriptor::Descriptor;
@@ -55,44 +55,27 @@ pub fn load(
     config: &Config,
     descriptor: &Descriptor,
 ) -> Result<Vec<Row>, RecordError> {
-    DocumentRow::list(project_root, config, &descriptor.slug)?
+    Ok(DocumentRow::list(project_root, config, &descriptor.slug)?
         .into_iter()
-        .map(|row| hydrate(project_root, config, descriptor, row))
-        .collect()
+        .map(|row| browser_row(descriptor, row))
+        .collect())
 }
 
-fn hydrate(
-    project_root: &Path,
-    config: &Config,
-    descriptor: &Descriptor,
-    row: DocumentRow,
-) -> Result<Row, RecordError> {
+fn browser_row(descriptor: &Descriptor, row: DocumentRow) -> Row {
     let kind = kind_for(&descriptor.model, &row.id);
-    if descriptor.model == RecordModel::Formatted {
-        let record = FormattedRecord::load(project_root, config, &descriptor.slug, &row.id)?;
-        return Ok(Row {
-            id: row.id,
-            title: row.title,
-            labels: None,
-            status: record.status,
-            slots: empty_slots(descriptor),
-            kind,
-        });
-    }
-    let record = DocumentRecord::load(project_root, config, &descriptor.slug, &row.id)?;
     let slots = descriptor
         .slots
         .iter()
-        .map(|key| property(&record, key))
+        .map(|key| property(&row, key))
         .collect();
-    Ok(Row {
+    Row {
         id: row.id,
         title: row.title,
         labels: row.labels,
-        status: record.status.unwrap_or_default(),
+        status: row.status.unwrap_or_default(),
         slots,
         kind,
-    })
+    }
 }
 
 /// Classifies a row by its document model and identifier shape.
@@ -111,16 +94,11 @@ fn kind_for(model: &RecordModel, id: &str) -> RowKind {
     }
 }
 
-fn empty_slots(descriptor: &Descriptor) -> Vec<String> {
-    descriptor.slots.iter().map(|_| String::new()).collect()
-}
-
-fn property(record: &DocumentRecord, key: &str) -> String {
-    if let Some(section) = record.sections.iter().find(|section| section.key == key) {
+fn property(row: &DocumentRow, key: &str) -> String {
+    if let Some(section) = row.sections.iter().find(|section| section.key == key) {
         return field_text(&section.value);
     }
-    record
-        .unknown
+    row.unknown
         .iter()
         .find(|(name, _)| name == key)
         .map_or_else(String::new, |(_, value)| yaml_text(value))
@@ -151,27 +129,22 @@ pub(crate) fn yaml_text(value: &serde_yaml::Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::property;
-    use papyrus_core::document::{DocumentRecord, FieldValue, Section};
+    use papyrus_core::document::{DocumentRow, FieldValue, Section};
 
-    fn record(sections: Vec<Section>, unknown: Vec<(String, serde_yaml::Value)>) -> DocumentRecord {
-        DocumentRecord {
+    fn row(sections: Vec<Section>, unknown: Vec<(String, serde_yaml::Value)>) -> DocumentRow {
+        DocumentRow {
             id: "WGT-001".to_owned(),
             title: "Access review".to_owned(),
+            labels: Some(vec!["alpha".to_owned()]),
             status: Some("review".to_owned()),
-            labels: vec!["alpha".to_owned()],
-            references: Vec::new(),
-            created_date: None,
-            updated_date: None,
-            group: None,
             sections,
             unknown,
-            members: None,
         }
     }
 
     #[test]
     fn should_resolve_a_slot_from_a_declared_field() {
-        let record = record(
+        let row = row(
             vec![Section {
                 key: "owner".to_owned(),
                 heading: "Owner".to_owned(),
@@ -179,24 +152,24 @@ mod tests {
             }],
             Vec::new(),
         );
-        assert_eq!(property(&record, "owner"), "platform");
+        assert_eq!(property(&row, "owner"), "platform");
     }
 
     #[test]
     fn should_resolve_a_slot_from_undeclared_metadata() {
-        let record = record(
+        let row = row(
             Vec::new(),
             vec![(
                 "reviewer".to_owned(),
                 serde_yaml::Value::String("ada".to_owned()),
             )],
         );
-        assert_eq!(property(&record, "reviewer"), "ada");
+        assert_eq!(property(&row, "reviewer"), "ada");
     }
 
     #[test]
     fn should_render_an_empty_cell_for_a_missing_slot() {
-        let record = record(Vec::new(), Vec::new());
-        assert_eq!(property(&record, "reviewer"), "");
+        let row = row(Vec::new(), Vec::new());
+        assert_eq!(property(&row, "reviewer"), "");
     }
 }

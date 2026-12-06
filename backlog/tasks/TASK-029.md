@@ -2,7 +2,7 @@
 id: TASK-029
 title: "Avoid reading and parsing records twice when building browser lists"
 created_date: '2026-12-06T17:02:37Z'
-updated_date: '2026-12-06T17:02:37Z'
+updated_date: '2026-12-06T19:05:33Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -22,7 +22,7 @@ references:
   - TC-265
   - TC-266
   - TC-267
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-006
 dependencies: []
@@ -107,3 +107,5 @@ none.
 - [ ] Instrumented list requests read and parse each active record once and perform no per-parent active-and-archive scan; member loading remains available to the record detail route.
 - [ ] Rendering list views modifies no record or configuration file and requires no network access (TC-064, TC-065).
 - [ ] The TECH-031, TECH-033 and TECH-015 sections describing list projection, row content and shared list layout still match the implemented code after the change; compare each affected section with the code and report any drift for a separate specification correction, without editing specification records in this task.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass
