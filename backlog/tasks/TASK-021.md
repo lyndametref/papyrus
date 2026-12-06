@@ -2,7 +2,7 @@
 id: TASK-021
 title: "List document records in the browser"
 created_date: '2026-12-06T11:26:00Z'
-updated_date: '2026-12-06T11:26:00Z'
+updated_date: '2026-12-06T13:12:12Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -34,7 +34,7 @@ references:
   - TC-064
   - TC-065
   - TC-267
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-004
 dependencies:
@@ -141,3 +141,5 @@ Reuses the document inventory, formatted-record read model, and console row cont
 - [ ] The list is server-rendered, works without JavaScript, and makes no outbound network request.
 - [ ] The list renders in Firefox 115 and later without layout breakage.
 - [ ] Rendering the list writes no record, configuration, or other persistent file.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass
