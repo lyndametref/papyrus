@@ -54,6 +54,7 @@ pub(super) fn parse(id: &str, text: &str) -> Result<FormattedRecord, RecordError
         title,
         status,
         references,
+        document: text.to_owned(),
     })
 }
 

@@ -54,6 +54,8 @@ pub struct FormattedRecord {
     pub status: String,
     /// Stored references from the HTML metadata comment.
     pub references: Vec<String>,
+    /// The HTML document served unchanged by the browser single-record view.
+    pub document: String,
 }
 
 /// One row in a console document list.

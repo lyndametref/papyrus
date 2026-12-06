@@ -6,8 +6,8 @@
 mod common;
 
 use common::{
-    NOTES_TYPES, PAGE_TYPES, Project, assert_ordered, browser, bundle_project, document_with,
-    set_status, widget_project,
+    NOTES_TYPES, PAGE_TYPES, Project, assert_identifier_rejected, assert_ordered, browser,
+    bundle_project, document_with, set_status, widget_project,
 };
 
 fn page_project() -> Project {
@@ -178,24 +178,7 @@ fn should_return_not_found_for_unknown_and_unconfigured_and_serve_archived() {
 fn should_reject_an_identifier_with_an_embedded_newline() {
     let project = widget_project();
     let response = browser(&project).handle("/records/WGT%0A001");
-    set_status(&response, 400);
-    assert!(
-        response.body.contains("The identifier is invalid"),
-        "{}",
-        response.body
-    );
-    assert!(
-        response
-            .body
-            .contains("must not contain control characters"),
-        "{}",
-        response.body
-    );
-    assert!(
-        !response.body.contains("Page not found"),
-        "{}",
-        response.body
-    );
+    assert_identifier_rejected(&response);
 }
 
 #[test]
