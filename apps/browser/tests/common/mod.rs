@@ -213,6 +213,28 @@ pub fn set_status(response: &Response, expected: u16) {
     assert_eq!(response.status, expected, "body: {}", response.body);
 }
 
+/// Asserts the shared validation outcome for an invalid identifier.
+pub fn assert_identifier_rejected(response: &Response) {
+    set_status(response, 400);
+    assert!(
+        response.body.contains("The identifier is invalid"),
+        "{}",
+        response.body
+    );
+    assert!(
+        response
+            .body
+            .contains("must not contain control characters"),
+        "{}",
+        response.body
+    );
+    assert!(
+        !response.body.contains("Page not found"),
+        "{}",
+        response.body
+    );
+}
+
 pub fn widget_project() -> Project {
     let project = Project::new(WIDGET_TYPES);
     project.write(

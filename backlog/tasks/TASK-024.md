@@ -2,7 +2,7 @@
 id: TASK-024
 title: "Serve a formatted record as its HTML document in the browser"
 created_date: '2026-12-06T11:26:45Z'
-updated_date: '2026-12-06T11:26:45Z'
+updated_date: '2026-12-06T14:26:20Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -22,7 +22,7 @@ references:
   - TC-029
   - TC-050
   - TC-192
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-004
 dependencies:
@@ -121,3 +121,5 @@ Reuses the browser route table and server delivered by TASK-021 and the formatte
 - [ ] An identifier containing an embedded newline is rejected with the validation outcome and writes nothing.
 - [ ] The response is served offline with no outbound request and writes no persistent state.
 - [ ] The document renders in Firefox 115 and later without layout breakage.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass

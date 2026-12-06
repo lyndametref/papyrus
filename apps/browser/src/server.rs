@@ -5,7 +5,7 @@ use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 
 use papyrus_core::backlog::record::RecordError;
-use papyrus_core::document::DocumentRecord;
+use papyrus_core::document::{DocumentRecord, FormattedRecord};
 use papyrus_core::model::{Config, RecordModel};
 use papyrus_core::sanitize::validate_name;
 
@@ -124,11 +124,26 @@ impl Browser {
         let Some(descriptor) = self.descriptors.get(slug) else {
             return Response::not_found();
         };
-        if !matches!(descriptor.model, RecordModel::Simple | RecordModel::Grouped) {
-            return Response::not_found();
+        match descriptor.model {
+            RecordModel::Simple | RecordModel::Grouped => {
+                self.markdown(&descriptor.slug, id, &index)
+            }
+            RecordModel::Formatted => self.formatted(&descriptor.slug, id),
+            RecordModel::Other(_) => Response::not_found(),
         }
-        match DocumentRecord::load(&self.root, &self.config, &descriptor.slug, id) {
-            Ok(record) => Response::ok("text/html; charset=utf-8", view::record(&record, &index)),
+    }
+
+    fn markdown(&self, slug: &str, id: &str, index: &RecordIndex) -> Response {
+        match DocumentRecord::load(&self.root, &self.config, slug, id) {
+            Ok(record) => Response::ok("text/html; charset=utf-8", view::record(&record, index)),
+            Err(RecordError::NotFound { .. }) => Response::not_found(),
+            Err(_) => Response::internal_error(),
+        }
+    }
+
+    fn formatted(&self, slug: &str, id: &str) -> Response {
+        match FormattedRecord::load(&self.root, &self.config, slug, id) {
+            Ok(record) => Response::ok("text/html; charset=utf-8", record.document),
             Err(RecordError::NotFound { .. }) => Response::not_found(),
             Err(_) => Response::internal_error(),
         }

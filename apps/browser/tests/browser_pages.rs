@@ -36,7 +36,10 @@ fn should_write_no_record_or_configuration_when_rendering() {
         "/types/mock/records",
         "/records/WGT-001",
         "/records/WGT-999",
+        "/records/MCK-001",
+        "/records/MCK-999",
         "/records/WGT%0A001",
+        "/records/MCK%0A001",
         "/assets/app.css",
         "/missing",
     ] {
