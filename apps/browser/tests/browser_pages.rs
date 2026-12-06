@@ -31,19 +31,20 @@ fn should_write_no_record_or_configuration_when_rendering() {
     );
     let before = snapshot(project.root());
     let browser = browser(&project);
-    for target in [
-        "/types/widget/records",
-        "/types/mock/records",
-        "/records/WGT-001",
-        "/records/WGT-999",
-        "/records/MCK-001",
-        "/records/MCK-999",
-        "/records/WGT%0A001",
-        "/records/MCK%0A001",
-        "/assets/app.css",
-        "/missing",
+    for (target, expected) in [
+        ("/types/widget/records", 200),
+        ("/types/mock/records", 200),
+        ("/records/WGT-001", 200),
+        ("/records/WGT-999", 404),
+        ("/records/MCK-001", 200),
+        ("/records/MCK-999", 404),
+        ("/records/WGT%0A001", 400),
+        ("/records/MCK%0A001", 400),
+        ("/assets/app.css", 200),
+        ("/missing", 404),
     ] {
-        let _ = browser.handle(target);
+        let response = browser.handle(target);
+        set_status(&response, expected);
     }
     assert_eq!(snapshot(project.root()), before);
 }

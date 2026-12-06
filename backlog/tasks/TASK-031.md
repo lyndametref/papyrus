@@ -2,7 +2,7 @@
 id: TASK-031
 title: "Assert route outcomes in the browser read-only rendering test"
 created_date: '2026-12-06T17:02:53Z'
-updated_date: '2026-12-06T17:02:53Z'
+updated_date: '2026-12-06T19:36:28Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -18,7 +18,7 @@ references:
   - TC-032
   - TC-064
   - TC-065
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-006
 dependencies: []
@@ -101,3 +101,5 @@ none.
 - [ ] A single-record view still works with JavaScript disabled and unresolved references render as plain text without an error (TC-028, TC-032).
 - [ ] A regression that makes every request return 404 or 500 before rendering fails the read-only rendering test.
 - [ ] The TECH-014, TECH-015 and TECH-021 sections describing the browser server, shared list layout and request validation still match the implemented code after the change; compare each affected section with the code and report any drift for a separate specification correction, without editing specification records in this task.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass
