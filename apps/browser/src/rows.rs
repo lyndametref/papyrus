@@ -134,7 +134,7 @@ fn field_text(value: &FieldValue) -> String {
     }
 }
 
-fn yaml_text(value: &serde_yaml::Value) -> String {
+pub(crate) fn yaml_text(value: &serde_yaml::Value) -> String {
     match value {
         serde_yaml::Value::Null => String::new(),
         serde_yaml::Value::String(text) => text.clone(),

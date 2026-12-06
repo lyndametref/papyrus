@@ -2,7 +2,7 @@
 id: TASK-023
 title: "View a Markdown document record in the browser"
 created_date: '2026-12-06T11:26:33Z'
-updated_date: '2026-12-06T11:26:33Z'
+updated_date: '2026-12-06T14:16:50Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -35,7 +35,7 @@ references:
   - TC-179
   - TC-182
   - TC-192
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-004
 dependencies:
@@ -147,3 +147,5 @@ Reuses the browser route table and server delivered by TASK-021 and the document
 - [ ] The view renders in Firefox 115 and later without layout breakage.
 - [ ] An identifier containing an embedded newline is rejected with the validation outcome and writes nothing.
 - [ ] Rendering the view writes no record, configuration, or other persistent file.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass

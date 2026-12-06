@@ -10,6 +10,11 @@ pub enum Route {
         /// Groups named by the repeatable `expanded` query value.
         expanded: Vec<String>,
     },
+    /// `GET /records/{id}`, the single-record view.
+    Record {
+        /// Decoded record identifier.
+        id: String,
+    },
     /// A bundled asset under `/assets/`.
     Asset(String),
     /// No route matches; the shared not-found page is served.
@@ -33,6 +38,9 @@ pub fn parse(target: &str) -> Route {
             expanded: expanded_groups(query),
         };
     }
+    if let Some(id) = record_id(&decoded) {
+        return Route::Record { id };
+    }
     match asset_name(&decoded) {
         Some(name) => Route::Asset(name),
         None => Route::NotFound,
@@ -52,6 +60,11 @@ fn list_slug(path: &str) -> Option<String> {
     let rest = path.strip_prefix("/types/")?;
     let slug = rest.strip_suffix("/records")?;
     (!slug.is_empty() && !slug.contains('/')).then(|| slug.to_owned())
+}
+
+fn record_id(path: &str) -> Option<String> {
+    let id = path.strip_prefix("/records/")?;
+    (!id.is_empty() && !id.contains('/')).then(|| id.to_owned())
 }
 
 fn asset_name(path: &str) -> Option<String> {
@@ -129,6 +142,25 @@ mod tests {
         assert_eq!(parse("/types/widget"), Route::NotFound);
         assert_eq!(parse("/types/a%2Fb/records"), Route::NotFound);
         assert_eq!(parse("/types/%zz/records"), Route::NotFound);
+    }
+
+    #[test]
+    fn should_resolve_a_single_record_route_without_joining_a_path() {
+        assert_eq!(
+            parse("/records/WGT-001"),
+            Route::Record {
+                id: "WGT-001".to_owned(),
+            }
+        );
+        assert_eq!(
+            parse("/records/PNG%0A001"),
+            Route::Record {
+                id: "PNG\n001".to_owned(),
+            }
+        );
+        assert_eq!(parse("/records/a%2Fb"), Route::NotFound);
+        assert_eq!(parse("/records/"), Route::NotFound);
+        assert_eq!(parse("/records/a/b"), Route::NotFound);
     }
 
     #[test]

@@ -7,15 +7,14 @@ mod common;
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
 
 use common::{
-    MOCK_TYPES, Project, WIDGET_TYPES, browser, bundle_project, document, formatted, set_status,
+    MOCK_TYPES, Project, WIDGET_TYPES, browser, bundle_project, document, formatted, http_get,
+    set_status,
 };
 use papyrus_browser::serve;
 
@@ -35,6 +34,9 @@ fn should_write_no_record_or_configuration_when_rendering() {
     for target in [
         "/types/widget/records",
         "/types/mock/records",
+        "/records/WGT-001",
+        "/records/WGT-999",
+        "/records/WGT%0A001",
         "/assets/app.css",
         "/missing",
     ] {
@@ -52,6 +54,8 @@ fn should_write_no_record_or_configuration_when_rendering_a_grouped_list() {
         "/types/bundle/records",
         "/types/bundle/records?expanded=BND-001",
         "/types/bundle/records?expanded=ghost",
+        "/records/BND-001",
+        "/records/BND-001.1",
     ] {
         let response = browser.handle(target);
         set_status(&response, 200);
@@ -127,17 +131,7 @@ fn should_serve_the_list_over_the_local_http_server() {
         let _ = serve(listener, browser);
     });
     wait.recv().expect("the server thread starts");
-    let mut stream = TcpStream::connect(address).expect("the loopback server accepts");
-    stream
-        .set_read_timeout(Some(Duration::from_secs(5)))
-        .expect("a read timeout is set");
-    stream
-        .write_all(b"GET /types/widget/records HTTP/1.1\r\nHost: localhost\r\n\r\n")
-        .expect("the request is written");
-    let mut response = String::new();
-    stream
-        .read_to_string(&mut response)
-        .expect("the response is read");
+    let response = http_get(address, "/types/widget/records");
     assert!(response.starts_with("HTTP/1.1 200"), "{response}");
     assert!(response.contains("Access review"), "{response}");
 }
