@@ -56,6 +56,17 @@ pub struct FormattedRecord {
     pub references: Vec<String>,
 }
 
+/// One row in a console document list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentRow {
+    /// Record identifier.
+    pub id: String,
+    /// Record title.
+    pub title: String,
+    /// Labels when the record model carries them; `None` for a formatted record.
+    pub labels: Option<Vec<String>>,
+}
+
 /// A loaded Markdown document record.
 #[derive(Debug, Clone)]
 pub struct DocumentRecord {

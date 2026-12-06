@@ -87,6 +87,54 @@ pub fn initialized() -> TempProject {
     project
 }
 
+/// A test-local `simple-record` document type shared by the view and list tests.
+pub const WIDGET_TYPES: &str = "  widget:
+    prefix: WGT
+    directory: widgets/
+    fields:
+      - key: summary
+        heading: Summary
+        kind: multiline
+        required: true
+      - key: notes
+        heading: Notes
+        kind: multiline
+        required: false
+      - key: review_type
+        kind: text
+      - key: content
+        heading: Content
+        kind: multiline
+      - key: tags
+        heading: Tags
+        kind: list
+";
+
+/// A test-local `grouped-record` document type shared by the view and list tests.
+pub const BUNDLE_TYPES: &str = "  bundle:
+    model: grouped-record
+    prefix: BND
+    directory: bundles/
+    group:
+      fields:
+        - key: summary
+          heading: Summary
+          kind: multiline
+    member:
+      fields:
+        - key: notes
+          heading: Notes
+          kind: multiline
+";
+
+/// A test-local `formatted-record` document type shared by the view and list tests.
+pub const MOCK_TYPES: &str = "  mock:
+    model: formatted-record
+    prefix: MCK
+    directory: mockups/
+    fields: []
+";
+
 /// Creates a document project with the shared directories and document types.
 pub fn document_project(document_types: &str) -> TempProject {
     let project = TempProject::new();

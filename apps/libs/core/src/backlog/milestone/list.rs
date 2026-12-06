@@ -39,7 +39,7 @@ pub(super) fn render(
         .map(|milestone| ListRow {
             id: &milestone.id,
             title: &milestone.title,
-            labels: &milestone.labels,
+            labels: Some(&milestone.labels),
         })
         .collect::<Vec<_>>();
     render_list(&rows, format)

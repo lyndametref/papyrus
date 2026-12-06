@@ -62,11 +62,12 @@ pub(crate) fn criterion_texts(criteria: &[Criterion]) -> Vec<&str> {
         .collect()
 }
 
-/// The identifier, title, and labels that every list row shows.
+/// The identifier, title, and labels that a list row shows.
 pub(crate) struct ListRow<'a> {
     pub(crate) id: &'a str,
     pub(crate) title: &'a str,
-    pub(crate) labels: &'a [String],
+    /// Labels when the record model carries them; `None` when it does not.
+    pub(crate) labels: Option<&'a [String]>,
 }
 
 /// Renders list rows as plain text or JSON values.
@@ -88,19 +89,35 @@ pub(crate) fn render_list(
 
 fn plain_text_row(row: &ListRow<'_>) -> String {
     let line = format!("{}: {}", row.id, row.title);
-    if row.labels.is_empty() {
-        line
-    } else {
-        format!("{line} [{}]", row.labels.join(", "))
+    match row.labels {
+        Some(labels) if !labels.is_empty() => format!("{line} [{}]", labels.join(", ")),
+        _ => line,
     }
 }
 
 fn json_row(row: &ListRow<'_>) -> serde_json::Value {
-    serde_json::json!({
-        "id": row.id,
-        "title": row.title,
-        "labels": row.labels,
-    })
+    let mut object = serde_json::Map::new();
+    object.insert(
+        "id".to_owned(),
+        serde_json::Value::String(row.id.to_owned()),
+    );
+    object.insert(
+        "title".to_owned(),
+        serde_json::Value::String(row.title.to_owned()),
+    );
+    if let Some(labels) = row.labels {
+        object.insert(
+            "labels".to_owned(),
+            serde_json::Value::Array(
+                labels
+                    .iter()
+                    .cloned()
+                    .map(serde_json::Value::String)
+                    .collect(),
+            ),
+        );
+    }
+    serde_json::Value::Object(object)
 }
 
 /// Encodes a rendered view as a JSON string.

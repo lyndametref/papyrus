@@ -7,7 +7,7 @@ use std::path::Path;
 use serde_yaml::{Mapping, Value};
 
 use super::Member;
-use crate::backlog::record::{RecordError, markdown_paths, parse_front_matter};
+use crate::backlog::record::{RecordError, parse_front_matter, record_paths};
 use crate::model::{Config, DocumentType};
 
 /// Loads the members whose identifier is owned by `group_id`, in identifier order.
@@ -17,13 +17,11 @@ pub(super) fn load(
     entry: &DocumentType,
     group_id: &str,
 ) -> Result<Vec<Member>, RecordError> {
-    let base = project_root
-        .join(&config.doc_directory)
-        .join(&entry.directory);
+    let base = super::record::directory(project_root, config, entry);
     let ownership = format!("{group_id}.");
     let mut members = BTreeMap::new();
     for directory in [base.clone(), base.join("archive")] {
-        for path in markdown_paths(&directory)? {
+        for path in record_paths(&directory, "md")? {
             let Some(member) = read_member(&path)? else {
                 continue;
             };
@@ -33,12 +31,15 @@ pub(super) fn load(
         }
     }
     let mut members: Vec<Member> = members.into_values().collect();
-    members.sort_by(|left, right| {
-        member_number(&left.id)
-            .cmp(&member_number(&right.id))
-            .then_with(|| left.id.cmp(&right.id))
-    });
+    members.sort_by(|left, right| compare_member_ids(&left.id, &right.id));
     Ok(members)
+}
+
+/// Orders two dotted member identifiers by member number, then by identifier.
+pub(super) fn compare_member_ids(left: &str, right: &str) -> std::cmp::Ordering {
+    member_number(left)
+        .cmp(&member_number(right))
+        .then_with(|| left.cmp(right))
 }
 
 fn read_member(path: &Path) -> Result<Option<Member>, RecordError> {

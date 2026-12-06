@@ -7,16 +7,9 @@ mod common;
 use std::fs;
 
 use common::{
-    TempProject, assert_success, config_text, document_project, json_stdout, run, stdout,
-    write_file,
+    MOCK_TYPES, TempProject, assert_success, config_text, document_project, json_stdout, run,
+    stdout, write_file,
 };
-
-const MOCK_TYPES: &str = "  mock:
-    model: formatted-record
-    prefix: MCK
-    directory: mockups/
-    fields: []
-";
 
 fn formatted_project() -> TempProject {
     document_project(MOCK_TYPES)
