@@ -27,9 +27,14 @@ pub(crate) fn push_labeled(lines: &mut Vec<String>, label: &str, value: &str) {
 
 /// Appends the description heading and its lines.
 pub(crate) fn push_description(lines: &mut Vec<String>, description: Option<&str>) {
-    lines.push("Description:".to_owned());
-    if let Some(description) = description {
-        lines.extend(description.lines().map(str::to_owned));
+    push_section(lines, "Description", description);
+}
+
+/// Appends a heading and each line of its body.
+pub(crate) fn push_section(lines: &mut Vec<String>, label: &str, body: Option<&str>) {
+    lines.push(format!("{label}:"));
+    if let Some(body) = body {
+        lines.extend(body.lines().map(str::to_owned));
     }
 }
 

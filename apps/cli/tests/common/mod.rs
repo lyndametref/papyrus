@@ -145,6 +145,16 @@ pub fn document_project(document_types: &str) -> TempProject {
     project
 }
 
+/// Creates a decision project with the shared directories and decision types.
+pub fn decision_project(decision_types: &str) -> TempProject {
+    let project = TempProject::new();
+    let configuration = format!(
+        "project_name: demo\nbacklog_directory: backlog/\ndecision_directory: decisions/\ndoc_directory: docs/\ndecision_types:\n{decision_types}"
+    );
+    fs::write(project.config_path(), configuration).expect("configuration is written");
+    project
+}
+
 /// Builds a document record with the shared metadata used by the view fixtures.
 pub fn document_record(id: &str, title: &str, extra: &str, body: &str) -> String {
     format!(

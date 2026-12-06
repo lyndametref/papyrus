@@ -4,11 +4,11 @@ mod body;
 mod front_matter;
 mod render;
 
-pub(crate) use body::{criteria, description};
+pub(crate) use body::{criteria, description, section};
 pub(crate) use front_matter::parse as parse_front_matter;
 pub(crate) use render::{
     ListRow, criterion_texts, encode_json, push_criteria, push_dates, push_description,
-    push_labeled, push_numbered_criteria, render_list,
+    push_labeled, push_numbered_criteria, push_section, render_list,
 };
 pub use render::{OutputFormat, ViewMode};
 

@@ -2,7 +2,7 @@
 id: TASK-025
 title: "View a decision record in the console"
 created_date: '2026-12-06T13:04:28Z'
-updated_date: '2026-12-06T13:04:28Z'
+updated_date: '2026-12-06T15:38:32Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -25,7 +25,7 @@ references:
   - GLO-018
   - TC-271
   - TC-050
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-005
 dependencies: []
@@ -129,3 +129,5 @@ none
 - [ ] papyrus --help lists each configured decision type's command family and no shared decision command, and papyrus <slug> <ID> without a verb is a usage error.
 - [ ] An identifier containing an embedded newline is rejected with the validation outcome (exit 4) and writes nothing.
 - [ ] Viewing a decision writes no record, configuration, or other persistent file.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass

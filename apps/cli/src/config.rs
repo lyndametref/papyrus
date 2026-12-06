@@ -1,10 +1,12 @@
 //! Configuration command family and the startup dispatch gate.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use clap::{Arg, ArgMatches, Command};
 use papyrus_core::config::{ConfigError, ConfigOutcome, LoadMode, LoadedConfig};
 
+use crate::startup::StartupOptions;
 use crate::{CliError, InitError, ProjectDirSource, project_dir_source};
 
 const LEAF_SELECTOR_HELP: &str = "Dotted selector path of one configuration leaf";
@@ -75,7 +77,7 @@ fn init_is_repair(root: &ArgMatches, init: &ArgMatches) -> bool {
 /// `init` writes the project configuration itself and does not read the
 /// `--config` option, so an unresolvable path is treated as a bootstrap.
 fn has_configuration(root: &ArgMatches) -> bool {
-    resolve_config_path(root).is_ok()
+    resolve_config_path(explicit(root, "dir"), explicit(root, "config")).is_ok()
 }
 
 /// A project directory paired with its strictly loaded configuration.
@@ -98,9 +100,21 @@ where
 
 /// Loads the project configuration strictly, returning its project directory.
 pub(super) fn load_strict(root: &ArgMatches) -> Result<LoadedProject, CliError> {
-    let (project_dir, path) = resolve_config_path(root)?;
+    let (project_dir, path) = resolve_config_path(explicit(root, "dir"), explicit(root, "config"))?;
     let loaded = papyrus_core::config::load(&project_dir, &path, LoadMode::Strict)?;
     Ok((project_dir, loaded))
+}
+
+/// Loads the configuration strictly for building the command tree.
+///
+/// The project directory and configuration path come from the TECH-002
+/// lexical startup scan, before any command tree is built. A missing,
+/// unreadable, or invalid configuration yields `None`; the root help then
+/// lists only the built-in commands, and the dispatch gate still reports the
+/// failure for every normal command.
+pub(super) fn load_for_startup(options: &StartupOptions) -> Option<LoadedConfig> {
+    let (project_dir, path) = resolve_config_path(options.dir(), options.config()).ok()?;
+    papyrus_core::config::load(&project_dir, &path, LoadMode::Strict).ok()
 }
 
 pub(super) fn run_config(root: &ArgMatches, config: &ArgMatches) -> Result<(), CliError> {
@@ -148,7 +162,7 @@ fn run_set(root: &ArgMatches, set: &ArgMatches) -> Result<(), CliError> {
     let value = set
         .get_one::<String>("value")
         .ok_or_else(|| InitError::Usage("config set requires one value".to_owned()))?;
-    let (project_dir, path) = resolve_config_path(root)?;
+    let (project_dir, path) = resolve_config_path(explicit(root, "dir"), explicit(root, "config"))?;
     let mut loaded = load_tolerant_at(&project_dir, &path)?;
     let outcome = loaded.set(&project_dir, &path, selector, value)?;
     print_outcome(root, &outcome)
@@ -158,7 +172,7 @@ fn run_unset(root: &ArgMatches, unset: &ArgMatches) -> Result<(), CliError> {
     let selector = unset
         .get_one::<String>("selector")
         .ok_or_else(|| InitError::Usage("config unset requires one selector".to_owned()))?;
-    let (project_dir, path) = resolve_config_path(root)?;
+    let (project_dir, path) = resolve_config_path(explicit(root, "dir"), explicit(root, "config"))?;
     let mut loaded = load_tolerant_at(&project_dir, &path)?;
     let outcome = loaded.unset(&project_dir, &path, selector)?;
     print_outcome(root, &outcome)
@@ -180,7 +194,7 @@ fn print_outcome(root: &ArgMatches, outcome: &ConfigOutcome) -> Result<(), CliEr
 }
 
 fn load_tolerant(root: &ArgMatches) -> Result<LoadedConfig, CliError> {
-    let (project_dir, path) = resolve_config_path(root)?;
+    let (project_dir, path) = resolve_config_path(explicit(root, "dir"), explicit(root, "config"))?;
     load_tolerant_at(&project_dir, &path)
 }
 
@@ -198,9 +212,19 @@ fn json_requested(root: &ArgMatches) -> bool {
     root.get_flag("json")
 }
 
-fn resolve_config_path(root: &ArgMatches) -> Result<(PathBuf, PathBuf), ConfigError> {
-    let project_dir = resolve_config_project_dir(root)?;
-    let candidate = config_candidate(root, &project_dir);
+/// Returns the string value of a global option from parsed arguments.
+fn explicit<'a>(root: &'a ArgMatches, id: &str) -> Option<&'a OsStr> {
+    root.get_one::<String>(id)
+        .map(String::as_str)
+        .map(OsStr::new)
+}
+
+fn resolve_config_path(
+    dir: Option<&OsStr>,
+    config: Option<&OsStr>,
+) -> Result<(PathBuf, PathBuf), ConfigError> {
+    let project_dir = resolve_config_project_dir(dir)?;
+    let candidate = config_candidate(config, &project_dir);
     let resolved = canonicalize_config(&candidate)?;
     if !resolved.starts_with(&project_dir) {
         return Err(ConfigError::Io(format!(
@@ -215,9 +239,8 @@ fn resolve_config_path(root: &ArgMatches) -> Result<(PathBuf, PathBuf), ConfigEr
     Ok((project_dir, resolved))
 }
 
-fn config_candidate(root: &ArgMatches, project_dir: &Path) -> PathBuf {
-    let explicit = root
-        .get_one::<String>("config")
+fn config_candidate(config: Option<&OsStr>, project_dir: &Path) -> PathBuf {
+    let explicit = config
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("PAPYRUS_CONFIG").map(PathBuf::from));
     match explicit {
@@ -237,12 +260,11 @@ fn canonicalize_config(candidate: &Path) -> Result<PathBuf, ConfigError> {
     }
 }
 
-fn resolve_config_project_dir(root: &ArgMatches) -> Result<PathBuf, ConfigError> {
-    let raw = match project_dir_source(root.get_one::<String>("dir").map(String::as_str))
-        .map_err(config_runtime)?
-    {
-        ProjectDirSource::Explicit(value) => PathBuf::from(value),
-        ProjectDirSource::Environment(value) => PathBuf::from(value),
+fn resolve_config_project_dir(dir: Option<&OsStr>) -> Result<PathBuf, ConfigError> {
+    let raw = match project_dir_source(dir).map_err(config_runtime)? {
+        ProjectDirSource::Explicit(value) | ProjectDirSource::Environment(value) => {
+            PathBuf::from(value)
+        }
         ProjectDirSource::Current(path) => path,
     };
     std::fs::canonicalize(&raw)
