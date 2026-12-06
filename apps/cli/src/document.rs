@@ -2,17 +2,26 @@
 
 use std::ffi::OsString;
 use std::io::IsTerminal;
+use std::path::Path;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use papyrus_core::backlog::record::OutputFormat;
-use papyrus_core::document::{DocumentRecord, FormattedRecord};
-use papyrus_core::model::RecordModel;
+use papyrus_core::document::{DocumentRecord, DocumentRow, FormattedRecord};
+use papyrus_core::model::{Config, DocumentType, RecordModel};
 
 use crate::{CliError, InitError, color_enabled, config};
 
-/// One parsed `view` request for a configured document type.
-struct ViewRequest {
-    id: String,
+/// The subcommand parsed for a configured document type.
+enum DocumentCommand {
+    /// List the active records of the type.
+    List,
+    /// View one record of the type.
+    View { id: String },
+}
+
+/// One parsed document-type request.
+struct DocumentRequest {
+    command: DocumentCommand,
     format: OutputFormat,
     style: bool,
 }
@@ -21,6 +30,7 @@ struct ViewRequest {
 fn command(slug: &str) -> Command {
     Command::new(slug.to_owned())
         .about(format!("Manage {slug} documents."))
+        .subcommand(Command::new("list").about("List records"))
         .subcommand(
             Command::new("view").about("View one record").arg(
                 Arg::new("id")
@@ -59,14 +69,51 @@ pub(super) fn run_document(
     let Some(entry) = config.document_types.get(slug) else {
         return Err(unknown_command(slug));
     };
-    let request = view_request(root, slug, sub_matches)?;
-    validate_identifier(&request.id)?;
+    let request = document_request(root, slug, sub_matches)?;
+    match request.command {
+        DocumentCommand::List => run_list(&project_dir, config, slug, request.format),
+        DocumentCommand::View { id } => run_view(
+            &project_dir,
+            config,
+            slug,
+            entry,
+            &id,
+            request.format,
+            request.style,
+        ),
+    }
+}
+
+fn run_list(
+    project_dir: &Path,
+    config: &Config,
+    slug: &str,
+    format: OutputFormat,
+) -> Result<(), CliError> {
+    let rows = DocumentRow::list(project_dir, config, slug)?;
+    let rendered = DocumentRow::render_list(&rows, format)?;
+    if !rendered.is_empty() {
+        println!("{rendered}");
+    }
+    Ok(())
+}
+
+fn run_view(
+    project_dir: &Path,
+    config: &Config,
+    slug: &str,
+    entry: &DocumentType,
+    id: &str,
+    format: OutputFormat,
+    style: bool,
+) -> Result<(), CliError> {
+    validate_identifier(id)?;
     let rendered = match &entry.model {
-        RecordModel::Formatted => FormattedRecord::load(&project_dir, config, slug, &request.id)?
-            .render(request.format)?,
+        RecordModel::Formatted => {
+            FormattedRecord::load(project_dir, config, slug, id)?.render(format)?
+        }
         RecordModel::Simple | RecordModel::Grouped => {
-            DocumentRecord::load(&project_dir, config, slug, &request.id)?
-                .render(request.format, request.style)?
+            DocumentRecord::load(project_dir, config, slug, id)?.render(format, style)?
         }
         RecordModel::Other(_) => return Err(unknown_command(slug)),
     };
@@ -78,12 +125,12 @@ fn unknown_command(slug: &str) -> CliError {
     InitError::Usage(format!("unknown command {slug}")).into()
 }
 
-/// Parses the `view` subcommand and its global output options.
-fn view_request(
+/// Parses the subcommand and the global output options of a document type.
+fn document_request(
     root: &ArgMatches,
     slug: &str,
     sub_matches: &ArgMatches,
-) -> Result<ViewRequest, CliError> {
+) -> Result<DocumentRequest, CliError> {
     let arguments: Vec<OsString> = sub_matches
         .get_many::<OsString>("")
         .map(|values| values.cloned().collect())
@@ -91,20 +138,26 @@ fn view_request(
     let parsed = command(slug)
         .try_get_matches_from(std::iter::once(OsString::from(slug)).chain(arguments))
         .unwrap_or_else(|error| error.exit());
-    let Some(("view", view_matches)) = parsed.subcommand() else {
-        return Err(InitError::Usage(format!("{slug} requires a command")).into());
+    let format = output_format(root, &parsed);
+    let style = style_enabled(
+        color_enabled(root),
+        parsed.get_flag("no-color"),
+        std::io::stdout().is_terminal(),
+    );
+    let command = match parsed.subcommand() {
+        Some(("list", _)) => DocumentCommand::List,
+        Some(("view", view_matches)) => DocumentCommand::View {
+            id: view_matches
+                .get_one::<String>("id")
+                .ok_or_else(|| InitError::Usage(format!("{slug} view requires an identifier")))?
+                .clone(),
+        },
+        _ => return Err(InitError::Usage(format!("{slug} requires a command")).into()),
     };
-    let id = view_matches
-        .get_one::<String>("id")
-        .ok_or_else(|| InitError::Usage(format!("{slug} view requires an identifier")))?;
-    Ok(ViewRequest {
-        id: id.clone(),
-        format: output_format(root, &parsed),
-        style: style_enabled(
-            color_enabled(root),
-            parsed.get_flag("no-color"),
-            std::io::stdout().is_terminal(),
-        ),
+    Ok(DocumentRequest {
+        command,
+        format,
+        style,
     })
 }
 

@@ -306,7 +306,7 @@ pub(super) fn render(tasks: &[Task], format: OutputFormat) -> Result<String, Rec
         .map(|task| ListRow {
             id: &task.id,
             title: &task.title,
-            labels: &task.labels,
+            labels: Some(&task.labels),
         })
         .collect::<Vec<_>>();
     render_list(&rows, format)

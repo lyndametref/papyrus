@@ -96,10 +96,15 @@ pub(crate) fn locate_record(
     } else if archived.is_file() {
         Ok(archived)
     } else {
-        Err(RecordError::NotFound {
-            kind,
-            id: id.to_owned(),
-        })
+        Err(not_found(kind, id))
+    }
+}
+
+/// Builds a [`RecordError::NotFound`] for a record of `kind` with `id`.
+pub(crate) fn not_found(kind: &'static str, id: &str) -> RecordError {
+    RecordError::NotFound {
+        kind,
+        id: id.to_owned(),
     }
 }
 
@@ -119,10 +124,7 @@ pub(crate) fn read_record(
     id: &str,
 ) -> Result<String, RecordError> {
     if !is_identifier(id, prefix) {
-        return Err(RecordError::NotFound {
-            kind,
-            id: id.to_owned(),
-        });
+        return Err(not_found(kind, id));
     }
     let base = project_root.join(&config.backlog_directory).join(folder);
     let path = locate_record(&base, id, "md", kind)?;
@@ -165,7 +167,7 @@ pub(crate) fn read_folder<T>(
     parse: impl Fn(&str) -> Result<T, RecordError>,
 ) -> Result<Vec<T>, RecordError> {
     let base = project_root.join(&config.backlog_directory).join(folder);
-    markdown_paths(&base)?
+    record_paths(&base, "md")?
         .into_iter()
         .map(|path| {
             let text = fs::read_to_string(&path)
@@ -175,7 +177,10 @@ pub(crate) fn read_folder<T>(
         .collect()
 }
 
-pub(crate) fn markdown_paths(base: &Path) -> Result<Vec<PathBuf>, RecordError> {
+/// Lists the files under `base` whose extension is `extension`, ordered by path.
+///
+/// A missing folder is an empty list rather than an error.
+pub(crate) fn record_paths(base: &Path, extension: &str) -> Result<Vec<PathBuf>, RecordError> {
     let entries = match fs::read_dir(base) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -186,7 +191,7 @@ pub(crate) fn markdown_paths(base: &Path) -> Result<Vec<PathBuf>, RecordError> {
         let path = entry
             .map_err(|error| RecordError::Io(format!("{}: {error}", base.display())))?
             .path();
-        if path.is_file() && is_markdown(&path) {
+        if path.is_file() && has_extension(&path, extension) {
             paths.push(path);
         }
     }
@@ -194,8 +199,8 @@ pub(crate) fn markdown_paths(base: &Path) -> Result<Vec<PathBuf>, RecordError> {
     Ok(paths)
 }
 
-fn is_markdown(path: &Path) -> bool {
-    path.extension().and_then(|extension| extension.to_str()) == Some("md")
+fn has_extension(path: &Path, extension: &str) -> bool {
+    path.extension().and_then(|value| value.to_str()) == Some(extension)
 }
 
 fn line_without_eol(line: &str) -> &str {

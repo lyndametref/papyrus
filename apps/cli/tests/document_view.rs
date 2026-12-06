@@ -7,31 +7,9 @@ mod common;
 use std::fs;
 
 use common::{
-    TempProject, assert_contains_all, assert_success, config_text, document_project,
+    TempProject, WIDGET_TYPES, assert_contains_all, assert_success, config_text, document_project,
     document_record, json_stdout, run, stderr, stdout, write_file,
 };
-
-const WIDGET_TYPES: &str = "  widget:
-    prefix: WGT
-    directory: widgets/
-    fields:
-      - key: summary
-        heading: Summary
-        kind: multiline
-        required: true
-      - key: notes
-        heading: Notes
-        kind: multiline
-        required: false
-      - key: review_type
-        kind: text
-      - key: content
-        heading: Content
-        kind: multiline
-      - key: tags
-        heading: Tags
-        kind: list
-";
 
 const CONTENT_BODY: &str = "\
 # Heading

@@ -16,7 +16,7 @@ pub(super) fn render(releases: &[Release], format: OutputFormat) -> Result<Strin
         .map(|release| ListRow {
             id: &release.id,
             title: &release.title,
-            labels: &release.labels,
+            labels: Some(&release.labels),
         })
         .collect::<Vec<_>>();
     render_list(&rows, format)

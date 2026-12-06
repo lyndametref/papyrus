@@ -2,7 +2,7 @@
 id: TASK-020
 title: "List document records in the console"
 created_date: '2026-12-06T11:25:44Z'
-updated_date: '2026-12-06T11:25:44Z'
+updated_date: '2026-12-06T12:52:29Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -20,7 +20,7 @@ references:
   - TC-059
   - TC-135
   - TC-064
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-004
 dependencies:
@@ -118,3 +118,5 @@ Reuses the read model delivered by TASK-018 and the formatted-record read model 
 - [ ] --json carries the row values with no console formatting.
 - [ ] A type that is not configured has no list command and produces no list output.
 - [ ] Listing records writes no record, configuration, or other persistent file.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass

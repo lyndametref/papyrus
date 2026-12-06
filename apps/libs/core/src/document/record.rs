@@ -1,7 +1,7 @@
 //! Loading one document record and projecting its declared fields.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::types::DocumentRecord;
 use crate::backlog::record::{OutputFormat, RecordError, is_identifier, locate_record};
@@ -102,6 +102,13 @@ fn is_member_identifier(id: &str, prefix: &str) -> bool {
     })
 }
 
+/// Returns the configured directory of one document type.
+pub(super) fn directory(project_root: &Path, config: &Config, entry: &DocumentType) -> PathBuf {
+    project_root
+        .join(&config.doc_directory)
+        .join(&entry.directory)
+}
+
 pub(super) fn read_document(
     project_root: &Path,
     config: &Config,
@@ -109,9 +116,7 @@ pub(super) fn read_document(
     id: &str,
     extension: &str,
 ) -> Result<String, RecordError> {
-    let base = project_root
-        .join(&config.doc_directory)
-        .join(&entry.directory);
+    let base = directory(project_root, config, entry);
     let path = locate_record(&base, id, extension, "document")?;
     fs::read_to_string(&path)
         .map_err(|error| RecordError::Io(format!("{}: {error}", path.display())))

@@ -7,25 +7,9 @@ mod common;
 use std::fs;
 
 use common::{
-    TempProject, assert_contains_all, assert_success, document_project, document_record,
-    json_stdout, run, stdout, write_file,
+    BUNDLE_TYPES, TempProject, assert_contains_all, assert_success, document_project,
+    document_record, json_stdout, run, stdout, write_file,
 };
-
-const BUNDLE_TYPES: &str = "  bundle:
-    model: grouped-record
-    prefix: BND
-    directory: bundles/
-    group:
-      fields:
-        - key: summary
-          heading: Summary
-          kind: multiline
-    member:
-      fields:
-        - key: notes
-          heading: Notes
-          kind: multiline
-";
 
 fn group() -> String {
     document_record(
