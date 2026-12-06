@@ -74,6 +74,7 @@ name = "papyrus-browser"
 version = "0.1.0"
 dependencies = [
  "papyrus-core",
+ "serde_yaml",
 ]
 
 [[package]]
