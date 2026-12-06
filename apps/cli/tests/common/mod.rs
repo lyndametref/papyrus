@@ -145,6 +145,12 @@ pub fn document_project(document_types: &str) -> TempProject {
     project
 }
 
+/// The `adr` decision type used by the decision command tests.
+pub const ADR_TYPE: &str = "  adr:\n    prefix: ADR\n    directory: adr\n";
+
+/// The `bdr` decision type used by the decision command tests.
+pub const BDR_TYPE: &str = "  bdr:\n    prefix: BDR\n    directory: bdr\n";
+
 /// Creates a decision project with the shared directories and decision types.
 pub fn decision_project(decision_types: &str) -> TempProject {
     let project = TempProject::new();
@@ -187,6 +193,17 @@ pub fn assert_contains_all(text: &str, expected: &[&str]) {
     }
 }
 
+/// Asserts that root help lists each configured decision family and no shared command.
+pub fn assert_decision_root_help(text: &str, slugs: &[&str]) {
+    assert_contains_all(text, slugs);
+    assert!(
+        !text
+            .lines()
+            .any(|line| line.trim_start().starts_with("decision ")),
+        "{text}"
+    );
+}
+
 /// Returns the task identifiers from a task-list JSON response, in order.
 pub fn listed_ids(output: &Output) -> Vec<String> {
     json_stdout(output)
@@ -225,6 +242,16 @@ pub fn assert_shared_view_fields(value: &serde_json::Value) {
 /// Reads the written configuration.
 pub fn config_text(project: &TempProject) -> String {
     fs::read_to_string(project.config_path()).expect("configuration file reads")
+}
+
+/// Returns the sorted entry names of a folder under the project directory.
+pub fn entry_names(project: &TempProject, relative: &str) -> Vec<std::ffi::OsString> {
+    let mut names: Vec<std::ffi::OsString> = fs::read_dir(project.path().join(relative))
+        .expect("the folder reads")
+        .map(|entry| entry.expect("the entry reads").file_name())
+        .collect();
+    names.sort();
+    names
 }
 
 /// Writes a managed decision file with a front-matter identifier.

@@ -8,12 +8,9 @@ mod common;
 use std::fs;
 
 use common::{
-    assert_contains_all, assert_success, decision_project, json_stdout, run, stderr, stdout,
-    write_file,
+    ADR_TYPE, BDR_TYPE, assert_contains_all, assert_decision_root_help, assert_success,
+    decision_project, json_stdout, run, stderr, stdout, write_file,
 };
-
-const ADR_TYPE: &str = "  adr:\n    prefix: ADR\n    directory: adr\n";
-const BDR_TYPE: &str = "  bdr:\n    prefix: BDR\n    directory: bdr\n";
 
 fn decision_text(id: &str, status: &str, successor: Option<&str>) -> String {
     let successor = successor
@@ -220,14 +217,7 @@ fn should_list_each_configured_decision_family_in_root_help_without_a_shared_com
     let project = decision_project(&format!("{ADR_TYPE}{BDR_TYPE}"));
     let output = run(&project, &["--help"]);
     assert_success(&output);
-    let text = stdout(&output);
-    assert_contains_all(&text, &["adr", "bdr"]);
-    assert!(
-        !text
-            .lines()
-            .any(|line| line.trim_start().starts_with("decision ")),
-        "{text}"
-    );
+    assert_decision_root_help(&stdout(&output), &["adr", "bdr"]);
 
     let family = run(&project, &["adr", "--help"]);
     assert_success(&family);

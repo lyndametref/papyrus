@@ -2,7 +2,7 @@
 id: TASK-026
 title: "List the decisions of a configured type in the console"
 created_date: '2026-12-06T13:04:48Z'
-updated_date: '2026-12-06T13:04:48Z'
+updated_date: '2026-12-06T16:16:03Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -21,7 +21,7 @@ references:
   - GLO-001
   - GLO-018
   - TC-272
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-005
 dependencies:
@@ -116,3 +116,5 @@ Reuses the decision record loading, type derivation, and folder resolution deliv
 - [ ] A decision type that is not configured has no command and produces no list output.
 - [ ] papyrus --help lists each configured decision type's command family with its list verb.
 - [ ] Listing decisions writes no record, configuration, or other persistent file.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass

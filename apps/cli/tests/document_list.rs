@@ -8,7 +8,7 @@ use std::fs;
 
 use common::{
     BUNDLE_TYPES, MOCK_TYPES, TempProject, WIDGET_TYPES, assert_success, config_text,
-    document_project, document_record, json_stdout, run, stdout, write_file,
+    document_project, document_record, entry_names, json_stdout, run, stdout, write_file,
 };
 
 fn widget() -> String {
@@ -232,15 +232,6 @@ fn assert_unchanged(project: &TempProject, relative: &str, expected: &str) {
         expected.as_bytes(),
         "{relative} changed"
     );
-}
-
-fn entry_names(project: &TempProject, relative: &str) -> Vec<std::ffi::OsString> {
-    let mut names: Vec<std::ffi::OsString> = fs::read_dir(project.path().join(relative))
-        .expect("the folder reads")
-        .map(|entry| entry.expect("the entry reads").file_name())
-        .collect();
-    names.sort();
-    names
 }
 
 #[test]
