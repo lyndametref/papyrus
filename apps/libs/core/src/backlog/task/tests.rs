@@ -1,8 +1,6 @@
 use std::fs;
 
-use crate::backlog::record::RecordError;
-use crate::model::Config;
-use crate::test_support::{TestDir, assert_json, demo_config};
+use crate::test_support::{TestDir, assert_json, demo_config, write_text};
 
 use super::{FilterField, OutputFormat, SortField, Task, TaskListOptions, ViewMode};
 
@@ -15,13 +13,6 @@ const FULL_TASK: &str = include_str!("../../../../../test-fixtures/task/full-tas
 
 fn parsed() -> Task {
     Task::parse(FULL_TASK).expect("full task fixture parses")
-}
-
-fn write_task(dir: &TestDir, relative: &str) {
-    let path = dir.path().join(relative);
-    fs::create_dir_all(path.parent().expect("task folder has a parent"))
-        .expect("task folder is created");
-    fs::write(path, FULL_TASK).expect("task fixture is written");
 }
 
 #[test]
@@ -71,35 +62,15 @@ assignee:
 }
 
 #[test]
-fn should_load_a_task_from_the_active_task_folder() {
+fn should_load_a_task_with_its_folder_prefix_and_parser_wiring() {
     let dir = TestDir::new();
-    write_task(&dir, "backlog/tasks/TASK-001.md");
+    write_text(&dir, "backlog/tasks/TASK-001.md", FULL_TASK);
+
     let task = Task::load(dir.path(), &demo_config(), "TASK-001").expect("active task loads");
+
     assert_eq!(task.id, "TASK-001");
-}
-
-#[test]
-fn should_load_an_archived_task_when_no_active_task_exists() {
-    let dir = TestDir::new();
-    write_task(&dir, "backlog/tasks/archive/TASK-001.md");
-    let task = Task::load(dir.path(), &demo_config(), "TASK-001").expect("archived task loads");
-    assert_eq!(task.id, "TASK-001");
-}
-
-#[test]
-fn should_report_not_found_for_an_absent_task() {
-    let dir = TestDir::new();
-    let error = Task::load(dir.path(), &demo_config(), "TASK-404").expect_err("absent task");
-    assert!(matches!(&error, RecordError::NotFound { id, .. } if id == "TASK-404"));
-    assert_eq!(error.exit_code(), 3);
-}
-
-#[test]
-fn should_not_load_a_path_that_is_not_a_task_identifier() {
-    let dir = TestDir::new();
-    fs::write(dir.path().join("ESCAPE.md"), FULL_TASK).expect("outside file is written");
-    let error = Task::load(dir.path(), &demo_config(), "../ESCAPE").expect_err("not an identifier");
-    assert!(matches!(&error, RecordError::NotFound { id, .. } if id == "../ESCAPE"));
+    assert_eq!(task.title, "Full task");
+    assert_eq!(task.status.as_deref(), Some("In-Progress"));
 }
 
 #[test]
@@ -170,17 +141,6 @@ fn should_render_only_id_title_and_criteria_for_the_ac_json_projection() {
             "acceptance_criteria": ["first criterion", "second criterion"]
         }),
     );
-}
-
-#[test]
-fn should_use_the_configured_backlog_directory_when_loading() {
-    let dir = TestDir::new();
-    write_task(&dir, "work/tasks/TASK-001.md");
-    let mut config: Config = demo_config();
-    config.backlog_directory = "work/".to_owned();
-    let task =
-        Task::load(dir.path(), &config, "TASK-001").expect("task loads from the configured folder");
-    assert_eq!(task.id, "TASK-001");
 }
 
 fn write_named(dir: &TestDir, folder: &str, id: &str, text: &str) {

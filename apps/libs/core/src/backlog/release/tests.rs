@@ -1,7 +1,4 @@
-use std::fs;
-
-use crate::backlog::record::RecordError;
-use crate::test_support::{TestDir, demo_config};
+use crate::test_support::{TestDir, demo_config, write_text};
 
 use super::{OutputFormat, Release};
 
@@ -9,13 +6,6 @@ const FULL_RELEASE: &str = include_str!("../../../../../test-fixtures/release/fu
 
 fn parsed() -> Release {
     Release::parse(FULL_RELEASE).expect("full release fixture parses")
-}
-
-fn write_release(dir: &TestDir, relative: &str) {
-    let path = dir.path().join(relative);
-    fs::create_dir_all(path.parent().expect("release folder has a parent"))
-        .expect("release folder is created");
-    fs::write(path, FULL_RELEASE).expect("release fixture is written");
 }
 
 #[test]
@@ -38,38 +28,16 @@ fn should_parse_the_release_metadata() {
 }
 
 #[test]
-fn should_load_a_release_from_the_active_folder() {
+fn should_load_a_release_with_its_folder_prefix_and_parser_wiring() {
     let dir = TestDir::new();
-    write_release(&dir, "backlog/releases/REL-001.md");
+    write_text(&dir, "backlog/releases/REL-001.md", FULL_RELEASE);
+
     let release =
         Release::load(dir.path(), &demo_config(), "REL-001").expect("active release loads");
+
     assert_eq!(release.id, "REL-001");
-}
-
-#[test]
-fn should_load_an_archived_release_when_no_active_release_exists() {
-    let dir = TestDir::new();
-    write_release(&dir, "backlog/releases/archive/REL-001.md");
-    let release =
-        Release::load(dir.path(), &demo_config(), "REL-001").expect("archived release loads");
-    assert_eq!(release.id, "REL-001");
-}
-
-#[test]
-fn should_report_not_found_for_an_absent_release() {
-    let dir = TestDir::new();
-    let error = Release::load(dir.path(), &demo_config(), "REL-404").expect_err("absent release");
-    assert!(matches!(&error, RecordError::NotFound { id, .. } if id == "REL-404"));
-    assert_eq!(error.exit_code(), 3);
-}
-
-#[test]
-fn should_not_load_a_path_that_is_not_a_release_identifier() {
-    let dir = TestDir::new();
-    fs::write(dir.path().join("ESCAPE.md"), FULL_RELEASE).expect("outside file is written");
-    let error =
-        Release::load(dir.path(), &demo_config(), "../ESCAPE").expect_err("not an identifier");
-    assert!(matches!(&error, RecordError::NotFound { id, .. } if id == "../ESCAPE"));
+    assert_eq!(release.title, "Full release");
+    assert_eq!(release.status.as_deref(), Some("planned"));
 }
 
 #[test]

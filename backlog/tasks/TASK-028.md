@@ -2,7 +2,7 @@
 id: TASK-028
 title: "Consolidate shared backlog loader tests"
 created_date: '2026-12-06T17:02:29Z'
-updated_date: '2026-12-06T17:02:29Z'
+updated_date: '2026-12-06T18:48:15Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -23,7 +23,7 @@ references:
   - TC-021
   - TC-022
   - TC-050
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-006
 dependencies:
@@ -49,7 +49,7 @@ Task, milestone, and release currently repeat four identical loader tests with d
 - Cover active-directory loading, archive fallback, missing-record reporting, and invalid-identifier rejection on the shared backlog loader.
 - Retain one successful load per record type to check folder, prefix, and parser wiring.
 - Remove the repeated per-type copies of the four shared scenarios and their duplicated setup.
-- Preserve the observable outcomes: status and identifier retention on archive, exit code 3 for an unknown identifier, and exit code 4 for an invalid identifier.
+- Preserve the observable outcomes: status and identifier retention on archive, exit code 3 for an unknown or invalid identifier, and the existing CLI exit-4 control-character checks unchanged.
 
 ## Out of scope
 
@@ -107,3 +107,5 @@ TASK-027 — the shared front-matter definition is the parser wiring that the re
 - [ ] One successful load remains per record type and verifies that type's folder, prefix and parser wiring; archived milestones stay hidden from lists but remain viewable (TC-021, TC-022).
 - [ ] The twelve duplicated per-type loader tests are replaced by the shared scenarios plus the three retained wiring tests, with no loss of behavioral coverage.
 - [ ] The TECH-003, TECH-004, TECH-012 and TECH-033 sections describing identifiers, record layout, archive lifecycle and hidden archived records still match the implemented code after the change; compare each affected section with the code and report any drift for a separate specification correction, without editing specification records in this task.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass

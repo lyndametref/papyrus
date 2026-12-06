@@ -4,6 +4,9 @@ mod body;
 mod front_matter;
 mod render;
 
+#[cfg(test)]
+mod tests;
+
 pub(crate) use body::{criteria, description, section};
 pub(crate) use front_matter::{CommonFrontMatter, parse as parse_front_matter};
 pub(crate) use render::{

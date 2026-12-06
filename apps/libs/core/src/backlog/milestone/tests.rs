@@ -1,8 +1,4 @@
-use std::fs;
-
-use crate::backlog::record::RecordError;
-use crate::model::Config;
-use crate::test_support::{TestDir, assert_json, demo_config};
+use crate::test_support::{TestDir, assert_json, demo_config, write_text};
 
 use super::{Milestone, OutputFormat, ViewMode};
 
@@ -11,13 +7,6 @@ const FULL_MILESTONE: &str =
 
 fn parsed() -> Milestone {
     Milestone::parse(FULL_MILESTONE).expect("full milestone fixture parses")
-}
-
-fn write_milestone(dir: &TestDir, relative: &str) {
-    let path = dir.path().join(relative);
-    fs::create_dir_all(path.parent().expect("milestone folder has a parent"))
-        .expect("milestone folder is created");
-    fs::write(path, FULL_MILESTONE).expect("milestone fixture is written");
 }
 
 #[test]
@@ -55,39 +44,16 @@ fn should_parse_only_the_numbered_criteria_in_the_acceptance_criteria_section() 
 }
 
 #[test]
-fn should_load_a_milestone_from_the_active_folder() {
+fn should_load_a_milestone_with_its_folder_prefix_and_parser_wiring() {
     let dir = TestDir::new();
-    write_milestone(&dir, "backlog/milestones/MS-001.md");
+    write_text(&dir, "backlog/milestones/MS-001.md", FULL_MILESTONE);
+
     let milestone =
         Milestone::load(dir.path(), &demo_config(), "MS-001").expect("active milestone loads");
+
     assert_eq!(milestone.id, "MS-001");
-}
-
-#[test]
-fn should_load_an_archived_milestone_when_no_active_milestone_exists() {
-    let dir = TestDir::new();
-    write_milestone(&dir, "backlog/milestones/archive/MS-001.md");
-    let milestone =
-        Milestone::load(dir.path(), &demo_config(), "MS-001").expect("archived milestone loads");
-    assert_eq!(milestone.id, "MS-001");
-}
-
-#[test]
-fn should_report_not_found_for_an_absent_milestone() {
-    let dir = TestDir::new();
-    let error =
-        Milestone::load(dir.path(), &demo_config(), "MS-404").expect_err("absent milestone");
-    assert!(matches!(&error, RecordError::NotFound { id, .. } if id == "MS-404"));
-    assert_eq!(error.exit_code(), 3);
-}
-
-#[test]
-fn should_not_load_a_path_that_is_not_a_milestone_identifier() {
-    let dir = TestDir::new();
-    fs::write(dir.path().join("ESCAPE.md"), FULL_MILESTONE).expect("outside file is written");
-    let error =
-        Milestone::load(dir.path(), &demo_config(), "../ESCAPE").expect_err("not an identifier");
-    assert!(matches!(&error, RecordError::NotFound { id, .. } if id == "../ESCAPE"));
+    assert_eq!(milestone.title, "Full milestone");
+    assert_eq!(milestone.status.as_deref(), Some("open"));
 }
 
 #[test]
@@ -156,15 +122,4 @@ fn should_render_only_id_title_and_criteria_for_ac_json() {
             "acceptance_criteria": ["first criterion", "second criterion"]
         }),
     );
-}
-
-#[test]
-fn should_use_the_configured_backlog_directory_when_loading() {
-    let dir = TestDir::new();
-    write_milestone(&dir, "work/milestones/MS-001.md");
-    let mut config: Config = demo_config();
-    config.backlog_directory = "work/".to_owned();
-    let milestone = Milestone::load(dir.path(), &config, "MS-001")
-        .expect("milestone loads from the configured folder");
-    assert_eq!(milestone.id, "MS-001");
 }
