@@ -4,12 +4,17 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 
-use papyrus_core::model::Config;
+use papyrus_core::backlog::record::RecordError;
+use papyrus_core::document::DocumentRecord;
+use papyrus_core::model::{Config, RecordModel};
+use papyrus_core::sanitize::validate_name;
 
 use crate::descriptor::DescriptorSet;
+use crate::index::RecordIndex;
 use crate::render;
 use crate::route::{self, Route};
 use crate::rows;
+use crate::view;
 
 /// One HTTP response.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,11 +52,11 @@ impl Response {
         }
     }
 
-    fn bad_request() -> Self {
+    fn bad_request(field: &str, reason: &str) -> Self {
         Self {
             status: 400,
-            content_type: "text/plain; charset=utf-8",
-            body: "Bad request".to_owned(),
+            content_type: "text/html; charset=utf-8",
+            body: render::bad_request(field, reason),
         }
     }
 }
@@ -87,6 +92,7 @@ impl Browser {
                 render::script().to_owned(),
             ),
             Route::List { slug, expanded } => self.list(&slug, &expanded),
+            Route::Record { id } => self.record(&id),
             Route::Asset(_) | Route::NotFound => Response::not_found(),
         }
     }
@@ -100,6 +106,30 @@ impl Browser {
                 "text/html; charset=utf-8",
                 render::list(descriptor, &rows, expanded),
             ),
+            Err(_) => Response::internal_error(),
+        }
+    }
+
+    fn record(&self, id: &str) -> Response {
+        if let Err(reason) = validate_name(id) {
+            return Response::bad_request("identifier", reason);
+        }
+        let index = match RecordIndex::build(&self.root, &self.config) {
+            Ok(index) => index,
+            Err(_) => return Response::internal_error(),
+        };
+        let Some((_, slug)) = index.resolve(id) else {
+            return Response::not_found();
+        };
+        let Some(descriptor) = self.descriptors.get(slug) else {
+            return Response::not_found();
+        };
+        if !matches!(descriptor.model, RecordModel::Simple | RecordModel::Grouped) {
+            return Response::not_found();
+        }
+        match DocumentRecord::load(&self.root, &self.config, &descriptor.slug, id) {
+            Ok(record) => Response::ok("text/html; charset=utf-8", view::record(&record, &index)),
+            Err(RecordError::NotFound { .. }) => Response::not_found(),
             Err(_) => Response::internal_error(),
         }
     }
@@ -122,7 +152,10 @@ pub fn serve(listener: TcpListener, browser: Browser) -> std::io::Result<()> {
 
 fn respond(mut stream: TcpStream, browser: &Browser) -> std::io::Result<()> {
     let Some(target) = request_target(&mut stream)? else {
-        return write_response(&mut stream, &Response::bad_request());
+        return write_response(
+            &mut stream,
+            &Response::bad_request("request", "must be a GET request with a target"),
+        );
     };
     write_response(&mut stream, &browser.handle(&target))
 }

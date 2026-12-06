@@ -52,9 +52,42 @@ pub fn internal_error() -> String {
     )
 }
 
-fn page(title: &str, content: &str) -> String {
-    PAGE.replace("{{TITLE}}", &escape(title))
-        .replace("{{CONTENT}}", content)
+/// Renders the shared bad-request page naming the rejected field and reason.
+#[must_use]
+pub fn bad_request(field: &str, reason: &str) -> String {
+    page(
+        "Bad request — Papyrus",
+        &format!(
+            "<header class=\"surface-header\"><h1>Bad request</h1></header><p>The {} is invalid: {}.</p>",
+            escape(field),
+            escape(reason)
+        ),
+    )
+}
+
+/// Wraps one page body in the shared page template.
+///
+/// Every `{{name}}` placeholder is substituted in one pass, so a substituted
+/// value that itself contains a placeholder token is never re-scanned.
+pub(crate) fn page(title: &str, content: &str) -> String {
+    let title = escape(title);
+    let mut rendered = String::with_capacity(PAGE.len() + title.len() + content.len());
+    let mut rest = PAGE;
+    while let Some(start) = rest.find("{{") {
+        rendered.push_str(&rest[..start]);
+        let after = &rest[start + 2..];
+        let Some(end) = after.find("}}") else {
+            break;
+        };
+        match &after[..end] {
+            "TITLE" => rendered.push_str(&title),
+            "CONTENT" => rendered.push_str(content),
+            _ => rendered.push_str(&rest[start..start + 2 + end + 2]),
+        }
+        rest = &after[end + 2..];
+    }
+    rendered.push_str(rest);
+    rendered
 }
 
 fn table(descriptor: &Descriptor, rows: &[Row], expanded: &[String]) -> String {
@@ -239,7 +272,7 @@ pub fn escape(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{escape, humanize};
+    use super::{escape, humanize, page};
 
     #[test]
     fn should_escape_html_text() {
@@ -250,5 +283,12 @@ mod tests {
     fn should_humanize_a_slot_key() {
         assert_eq!(humanize("review_date"), "Review Date");
         assert_eq!(humanize("owner"), "Owner");
+    }
+
+    #[test]
+    fn should_not_rescan_a_substituted_value() {
+        let html = page("{{CONTENT}}", "<p>body</p>");
+        assert!(html.contains("<title>{{CONTENT}}</title>"), "{html}");
+        assert_eq!(html.matches("<p>body</p>").count(), 1, "{html}");
     }
 }

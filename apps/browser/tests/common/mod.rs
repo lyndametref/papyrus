@@ -1,9 +1,12 @@
 //! Shared fixture and assertion helpers for the browser integration tests.
 
 use std::fs;
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use papyrus_browser::{Browser, Response};
 use papyrus_core::config::{LoadMode, load};
@@ -58,11 +61,29 @@ pub const BUNDLE_TYPES: &str = "  bundle:
       fields:
         - key: owner
           kind: text
+        - key: summary
+          heading: Summary
+          kind: multiline
     member:
       fields:
         - key: notes
           heading: Notes
           kind: multiline
+";
+
+pub const PAGE_TYPES: &str = "  widget:
+    prefix: WGT
+    directory: widgets/
+    fields:
+      - key: summary
+        heading: Summary
+        kind: multiline
+        required: true
+      - key: notes
+        heading: Notes
+        kind: multiline
+      - key: owner
+        kind: text
 ";
 
 /// A unique temporary project removed when dropped.
@@ -114,9 +135,46 @@ pub fn browser(project: &Project) -> Browser {
 }
 
 pub fn document(id: &str, title: &str, status: &str, extra: &str) -> String {
-    format!(
-        "---\nid: {id}\ntitle: {title}\nstatus: {status}\nlabels:\n  - alpha\nreferences:\n  - REQ-001\n{extra}---\n"
-    )
+    document_with(id, title, status, &["REQ-001"], "", extra)
+}
+
+pub fn document_with(
+    id: &str,
+    title: &str,
+    status: &str,
+    references: &[&str],
+    body: &str,
+    extra: &str,
+) -> String {
+    let mut front =
+        format!("---\nid: {id}\ntitle: {title}\nstatus: {status}\nlabels:\n  - alpha\n");
+    if !references.is_empty() {
+        front.push_str("references:\n");
+        for reference in references {
+            front.push_str(&format!("  - {reference}\n"));
+        }
+    }
+    front.push_str(extra);
+    front.push_str("---\n");
+    front.push_str(body);
+    front
+}
+
+/// Sends one sequential HTTP request to a loopback server and returns the
+/// complete response text.
+pub fn http_get(address: SocketAddr, target: &str) -> String {
+    let mut stream = TcpStream::connect(address).expect("the loopback server accepts");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .expect("a read timeout is set");
+    stream
+        .write_all(format!("GET {target} HTTP/1.1\r\nHost: localhost\r\n\r\n").as_bytes())
+        .expect("the request is written");
+    let mut response = String::new();
+    stream
+        .read_to_string(&mut response)
+        .expect("the response is read");
+    response
 }
 
 pub fn formatted(title: &str, status: &str) -> String {
@@ -177,41 +235,51 @@ pub fn widget_project() -> Project {
     project
 }
 
+const BUNDLE_RECORDS: &[(&str, &str, &str, &str, &str)] = &[
+    (
+        "docs/bundles/BND-001.md",
+        "BND-001",
+        "First bundle",
+        "\n## Summary\n\nA group summary.\n",
+        "owner: platform\n",
+    ),
+    (
+        "docs/bundles/BND-001.1.md",
+        "BND-001.1",
+        "First member",
+        "\n## Notes\n\nMember notes.\n",
+        "group: BND-001\nowner: platform\n",
+    ),
+    (
+        "docs/bundles/BND-001.2.md",
+        "BND-001.2",
+        "Second member",
+        "\n## Notes\n\nMember notes.\n",
+        "group: BND-001\nowner: platform\n",
+    ),
+    (
+        "docs/bundles/BND-002.md",
+        "BND-002",
+        "Second bundle",
+        "",
+        "owner: platform\n",
+    ),
+    (
+        "docs/bundles/BND-002.1.md",
+        "BND-002.1",
+        "Only member",
+        "\n## Notes\n\nMember notes.\n",
+        "group: BND-002\nowner: platform\n",
+    ),
+];
+
 pub fn bundle_project() -> Project {
     let project = Project::new(BUNDLE_TYPES);
-    for (relative, id, title, extra) in [
-        (
-            "docs/bundles/BND-001.md",
-            "BND-001",
-            "First bundle",
-            "owner: platform\n",
-        ),
-        (
-            "docs/bundles/BND-001.1.md",
-            "BND-001.1",
-            "First member",
-            "group: BND-001\nowner: platform\n",
-        ),
-        (
-            "docs/bundles/BND-001.2.md",
-            "BND-001.2",
-            "Second member",
-            "group: BND-001\nowner: platform\n",
-        ),
-        (
-            "docs/bundles/BND-002.md",
-            "BND-002",
-            "Second bundle",
-            "owner: platform\n",
-        ),
-        (
-            "docs/bundles/BND-002.1.md",
-            "BND-002.1",
-            "Only member",
-            "group: BND-002\nowner: platform\n",
-        ),
-    ] {
-        project.write(relative, &document(id, title, "active", extra));
+    for (relative, id, title, body, extra) in BUNDLE_RECORDS {
+        project.write(
+            relative,
+            &document_with(id, title, "active", &["REQ-001"], body, extra),
+        );
     }
     project
 }

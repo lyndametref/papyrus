@@ -73,3 +73,86 @@ body {
 .group-toggle[aria-expanded="true"]::before {
     content: "\25BE";
 }
+
+.record-metadata {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.25rem 1rem;
+    margin: 0 0 1.25rem;
+}
+
+.record-metadata dt {
+    font-weight: 600;
+}
+
+.record-metadata dd {
+    margin: 0;
+}
+
+.references {
+    margin: 0 0 1.25rem;
+}
+
+.references summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.record-field,
+.record-members,
+.unknown-metadata {
+    margin: 0 0 1.5rem;
+}
+
+.record-field h2,
+.record-members h2,
+.unknown-metadata h2 {
+    font-size: 1.25rem;
+    margin: 0 0 0.5rem;
+}
+
+.record-field p,
+.record-field ul,
+.record-field ol,
+.record-field blockquote,
+.record-field pre,
+.record-field table {
+    margin: 0 0 0.75rem;
+}
+
+.record-field pre {
+    overflow-x: auto;
+    padding: 0.75rem;
+    background: color-mix(in srgb, CanvasText 8%, Canvas);
+    border-radius: 0.25rem;
+}
+
+.record-field table {
+    border-collapse: collapse;
+}
+
+.record-field th,
+.record-field td {
+    padding: 0.25rem 0.5rem;
+    border: 1px solid GrayText;
+    text-align: left;
+}
+
+.record-field blockquote {
+    margin-left: 0;
+    padding-left: 1rem;
+    border-left: 0.25rem solid GrayText;
+}
+
+.group-link {
+    margin: 0 0 1.5rem;
+}
+
+.member-list {
+    margin: 0;
+    padding-left: 1.25rem;
+}
+
+.member-title {
+    margin-left: 0.25rem;
+}
