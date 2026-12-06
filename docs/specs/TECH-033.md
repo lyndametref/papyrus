@@ -70,4 +70,4 @@ Covers console list output for the three record categories: document types, the 
 
 - `papyrus <slug> list` lists the decisions of that type, one line per record.
 - A line shows the identifier, the title, the labels, the type, the status, the creation date, and the update date.
-- Archived decisions are excluded, and a cross-type listing is provided by search, not by a shared command.
+- Archived decisions are excluded.
