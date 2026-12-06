@@ -28,6 +28,8 @@ use std::path::Path;
 
 use crate::model::Config;
 
+pub(crate) use defaults::display_name;
+
 /// How strictly the loader treats an invalid configuration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LoadMode {

@@ -2,6 +2,7 @@
 
 pub mod backlog;
 pub mod config;
+pub mod document;
 pub mod error;
 pub mod init;
 pub mod model;

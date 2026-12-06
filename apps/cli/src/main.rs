@@ -17,6 +17,7 @@ use papyrus_core::{
 };
 
 mod config;
+mod document;
 mod milestone;
 mod release;
 mod task;
@@ -40,6 +41,7 @@ fn command() -> Command {
     global_arguments(Command::new("papyrus"))
         .version(env!("CARGO_PKG_VERSION"))
         .about("Papyrus project and record tooling")
+        .allow_external_subcommands(true)
         .subcommand(init_command())
         .subcommand(config::command())
         .subcommand(task::command())
@@ -102,7 +104,7 @@ fn run(matches: &ArgMatches) -> Result<(), CliError> {
         "task" => task::run_task(matches, sub_matches, loaded),
         "milestone" => milestone::run_milestone(matches, sub_matches, loaded),
         "release" => release::run_release(matches, sub_matches, loaded),
-        other => Err(InitError::Usage(format!("unknown command {other}")).into()),
+        other => document::run_document(matches, other, sub_matches, loaded),
     })
 }
 
@@ -208,7 +210,7 @@ fn runtime(error: std::io::Error) -> InitError {
 }
 
 /// Returns whether ANSI colour output is enabled for this run.
-fn color_enabled(root: &ArgMatches) -> bool {
+pub(crate) fn color_enabled(root: &ArgMatches) -> bool {
     !root.get_flag("no-color") && std::env::var_os("NO_COLOR").is_none()
 }
 

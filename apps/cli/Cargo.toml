@@ -15,6 +15,7 @@ clap = { version = "4", default-features = false, features = [
     "help",
     "usage",
     "error-context",
+    "string",
 ] }
 papyrus-core = { workspace = true }
 
