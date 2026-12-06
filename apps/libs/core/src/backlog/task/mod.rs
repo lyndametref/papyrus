@@ -1,6 +1,5 @@
 //! Loading and rendering one task record.
 
-mod body;
 mod front_matter;
 mod list;
 pub(crate) mod readiness;
