@@ -36,25 +36,7 @@ permissions:
     resource: "papyrus search*"
     effect: allow
   - action: shell
-    resource: "cargo build*"
-    effect: allow
-  - action: shell
-    resource: "cargo check*"
-    effect: allow
-  - action: shell
-    resource: "cargo test*"
-    effect: allow
-  - action: shell
-    resource: "cargo nextest*"
-    effect: allow
-  - action: shell
-    resource: "cargo clippy*"
-    effect: allow
-  - action: shell
-    resource: "cargo fmt*"
-    effect: allow
-  - action: shell
-    resource: "cargo run*"
+    resource: "cargo *"
     effect: allow
   - action: shell
     resource: "apps/scripts/build-deb.sh*"
