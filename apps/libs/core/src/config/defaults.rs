@@ -42,10 +42,10 @@ fn content_field() -> Field {
     }
 }
 
-/// Derives a display name from a slug: `tech-spec` becomes `Tech Spec`.
-fn display_name(slug: &str) -> String {
+/// Derives a display name from a slug or field key: `tech-spec` becomes `Tech Spec`.
+pub(crate) fn display_name(value: &str) -> String {
     let mut name = String::new();
-    for part in slug.split(['-', '_']).filter(|part| !part.is_empty()) {
+    for part in value.split(['-', '_']).filter(|part| !part.is_empty()) {
         if !name.is_empty() {
             name.push(' ');
         }

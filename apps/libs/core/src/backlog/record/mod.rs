@@ -77,6 +77,31 @@ pub fn is_identifier(id: &str, prefix: &str) -> bool {
         })
 }
 
+/// Locates the active or archived Markdown file for `id` under `base`.
+///
+/// # Errors
+///
+/// Returns [`RecordError::NotFound`] when neither `base/{id}.md` nor
+/// `base/archive/{id}.md` exists.
+pub(crate) fn locate_record(
+    base: &Path,
+    id: &str,
+    kind: &'static str,
+) -> Result<PathBuf, RecordError> {
+    let active = base.join(format!("{id}.md"));
+    let archived = base.join("archive").join(format!("{id}.md"));
+    if active.is_file() {
+        Ok(active)
+    } else if archived.is_file() {
+        Ok(archived)
+    } else {
+        Err(RecordError::NotFound {
+            kind,
+            id: id.to_owned(),
+        })
+    }
+}
+
 /// Reads a record from its active folder, falling back to the archive folder.
 ///
 /// # Errors
@@ -99,18 +124,7 @@ pub(crate) fn read_record(
         });
     }
     let base = project_root.join(&config.backlog_directory).join(folder);
-    let active = base.join(format!("{id}.md"));
-    let archived = base.join("archive").join(format!("{id}.md"));
-    let path = if active.is_file() {
-        active
-    } else if archived.is_file() {
-        archived
-    } else {
-        return Err(RecordError::NotFound {
-            kind,
-            id: id.to_owned(),
-        });
-    };
+    let path = locate_record(&base, id, kind)?;
     fs::read_to_string(&path)
         .map_err(|error| RecordError::Io(format!("{}: {error}", path.display())))
 }
@@ -160,7 +174,7 @@ pub(crate) fn read_folder<T>(
         .collect()
 }
 
-fn markdown_paths(base: &Path) -> Result<Vec<PathBuf>, RecordError> {
+pub(crate) fn markdown_paths(base: &Path) -> Result<Vec<PathBuf>, RecordError> {
     let entries = match fs::read_dir(base) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),

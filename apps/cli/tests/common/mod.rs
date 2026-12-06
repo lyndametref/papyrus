@@ -87,6 +87,23 @@ pub fn initialized() -> TempProject {
     project
 }
 
+/// Creates a document project with the shared directories and document types.
+pub fn document_project(document_types: &str) -> TempProject {
+    let project = TempProject::new();
+    let configuration = format!(
+        "project_name: demo\nbacklog_directory: backlog/\ndecision_directory: decisions/\ndoc_directory: docs/\ndocument_types:\n{document_types}"
+    );
+    fs::write(project.config_path(), configuration).expect("configuration is written");
+    project
+}
+
+/// Builds a document record with the shared metadata used by the view fixtures.
+pub fn document_record(id: &str, title: &str, extra: &str, body: &str) -> String {
+    format!(
+        "---\nid: {id}\ntitle: {title}\nstatus: active\nlabels:\n  - alpha\nreferences:\n  - REQ-001\ncreated_date: '2026-12-01T10:00:00Z'\nupdated_date: '2026-12-02T10:00:00Z'\n{extra}---\n{body}"
+    )
+}
+
 /// Writes a fixture file under the project directory.
 pub fn write_file(project: &TempProject, relative: &str, contents: &str) {
     let path = project.path().join(relative);
