@@ -169,11 +169,6 @@ mod tests {
     }
 
     #[test]
-    fn should_accept_the_compiled_seed() {
-        validate(&seed()).expect("Seed must validate");
-    }
-
-    #[test]
     fn should_reject_id_padding_outside_the_range() {
         let mut config = seed();
         config.id_padding = 0;
