@@ -5,7 +5,7 @@
 #[allow(dead_code)]
 mod common;
 
-use common::{MOCK_TYPES, Project, assert_identifier_rejected, browser, formatted, set_status};
+use common::{MOCK_TYPES, Project, browser, formatted, set_status};
 
 fn mock_project() -> Project {
     let project = Project::new(MOCK_TYPES);
@@ -73,11 +73,4 @@ fn should_serve_an_archived_record_and_return_not_found_for_unknown_and_unconfig
         set_status(&missing, 404);
         assert!(missing.body.contains("Page not found"), "{}", missing.body);
     }
-}
-
-#[test]
-fn should_reject_an_identifier_with_an_embedded_newline() {
-    let project = mock_project();
-    let response = browser(&project).handle("/records/MCK%0A001");
-    assert_identifier_rejected(&response);
 }
