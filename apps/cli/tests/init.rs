@@ -9,10 +9,8 @@ use std::fs;
 use std::io::Read;
 use std::process::{Command, Stdio};
 
-use common::{
-    TempProject, assert_success, config_text, require_script, run, run_at, run_under_pty_chunks,
-    wait_for_exit,
-};
+use common::pty::{require_script, run_under_pty_chunks, wait_for_exit};
+use common::{TempProject, assert_success, config_text, run, run_at};
 
 fn run_in(directory: &std::path::Path, args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_papyrus"))
