@@ -7,11 +7,11 @@ description: Verify a task, milestone, or release scope for project-defined code
 
 Procedure for the `quality-gatekeeper` agent. Verify one scope against the project's own quality, licensing, and security definitions.
 
-The verification is **read-only** on the code and the other managed records: it never fixes code, changes status, or approves a release. Its only writes are the accepted verification audit record (step 14) and the commit and merge of that record (step 15).
+The verification is **read-only** on the code and the other managed records: it never fixes code or approves a release. Its only writes are the accepted verification audit record and the closure of an accepted milestone (step 14), and the commit and merge of those records (step 15).
 
 ## Papyrus
 
-Use the `papyrus` CLI for every read and for the single accepted audit write. Never edit Papyrus-managed files directly. Run all commands from the repository root and add `--json` when parsing IDs, metadata, references, or record lists.
+Use the `papyrus` CLI for every read and for the accepted audit and milestone-close writes. Never edit Papyrus-managed files directly. Run all commands from the repository root and add `--json` when parsing IDs, metadata, references, or record lists.
 
 Read the scope:
 
@@ -49,11 +49,22 @@ papyrus audit status <AUD-ID> issued --json
 
 - Use audit type `verification` and reference the verified task, milestone, or release.
 - Never overwrite an existing audit; a later accepted verification creates a new record.
-- Audit creation and its `issued` status are the only Papyrus writes allowed by this skill.
+
+Close the milestone only when the verify scope itself is a milestone:
+
+```bash
+# Run only when <SCOPE-ID> is MS-...
+papyrus milestone close <MS-ID> --json
+```
+
+- The close is conditional on the scope type: run it only for an `MS-...` scope.
+- Never run `papyrus milestone close` when the scope is a `TASK-...` or `REL-...`, even if the task or release belongs to a milestone.
+- After the audit is `issued`, close the verified milestone (`open -> closed`) and confirm status `closed`. Do not close an already `closed` milestone again.
+- Audit creation, its `issued` status, and the conditional milestone closure are the only Papyrus writes allowed by this skill.
 
 If a command or option is missing, run `papyrus --help` or `papyrus <command> --help`.
 
-Stop and report the exact command and error on an unexpected result, a missing or ambiguous record, or a command that would modify anything other than the accepted verification audit.
+Stop and report the exact command and error on an unexpected result, a missing or ambiguous record, or a command that would modify anything other than the accepted verification audit and milestone closure.
 
 ## Scope and policy
 
@@ -79,6 +90,7 @@ Use the Papyrus read commands above to read the scope record: a task, milestone,
 
 - A search must resolve to exactly one task, milestone, or release. Otherwise ask one focused question and stop.
 - A release contains the milestones whose `metadata.release` equals the release ID; a milestone contains the tasks listed for it; a task is a single-task scope.
+- Record the resolved scope type. Only an `MS-...` scope is eligible for milestone closure; a `TASK-...` or `REL-...` scope never closes a milestone.
 
 ### 2. Establish the baseline
 
@@ -231,7 +243,7 @@ Ask one focused question: accept the verification, or create correction tasks na
 - **Correction tasks** — list the findings to correct. Do not create the tasks, the audit record, or the commit; stop and report what the owner must convert into correction tasks.
 - **Not accepted for another reason** — report the reason and stop.
 
-### 14. Record the accepted verification audit
+### 14. Record the accepted verification audit and close an accepted milestone
 
 After the user accepts a `pass` verdict, create exactly one audit record with `papyrus audit create` as defined in the Papyrus section:
 
@@ -243,11 +255,23 @@ After the user accepts a `pass` verdict, create exactly one audit record with `p
 
 Record the `AUD` ID in the final report.
 
-### 15. Commit and merge the accepted verification audit
+Close the milestone only when the verify scope itself is a milestone. If `<SCOPE-ID>` is `TASK-...` or `REL-...`, skip this close entirely and do not run `papyrus milestone close`.
 
-Run this step only after step 14 created the `issued` audit record, the verdict is `pass`, and the user accepted it.
+When the verified scope is a milestone, close it after the audit is `issued`:
 
-Skip this step when the `release` skill invoked the verification: the release procedure carries the uncommitted audit onto its release branch and commits it there. Record the commit and merge as `deferred to release` and stop.
+```bash
+papyrus milestone close <MS-ID> --json
+```
+
+- Confirm the returned status is `closed`; otherwise stop and report the response.
+- Close only the verified milestone.
+- If the milestone is already `closed`, record that and do not close it again.
+
+### 15. Commit and merge the accepted verification audit and milestone closure
+
+Run this step only after step 14 created the `issued` audit record, closed the accepted milestone when the scope is a milestone, the verdict is `pass`, and the user accepted it.
+
+Skip this step when the `release` skill invoked the verification: the release procedure carries the uncommitted audit and milestone close record onto its release branch and commits them there. Record the commit and merge as `deferred to release` and stop.
 
 From the repository root:
 
@@ -259,7 +283,7 @@ git rev-parse HEAD
 git status --short
 ```
 
-The verified baseline must be the current `HEAD`. A change that existed before the verification belongs to the user: leave it in the working tree and never stage it. The audit record must be the only path you stage.
+The verified baseline must be the current `HEAD`. A change that existed before the verification belongs to the user: leave it in the working tree and never stage it. The audit record and, for a milestone scope, the milestone record must be the only paths you stage.
 
 2. Create the audit branch from the verified baseline:
 
@@ -269,12 +293,15 @@ git switch -c audit/<AUD-ID>
 
 If `audit/<AUD-ID>` already exists, stop and report it.
 
-3. Stage and commit only the audit record:
+3. Stage and commit only the audit record and, for a milestone scope, the milestone record. Use `git status --short` to obtain the exact paths:
 
 ```bash
 git add <audit record path>
+git add <milestone record path>  # only for a milestone scope
 git commit -m "audit <AUD-ID>: verify <SCOPE-ID>"
 ```
+
+For a milestone scope, use the message `audit <AUD-ID>: verify <SCOPE-ID> and close <MS-ID>`.
 
 4. Merge the audit branch into the base branch:
 
@@ -290,7 +317,7 @@ git log -2 --oneline
 git status --short
 ```
 
-The last two commits are the audit commit and its merge commit; the working tree shows only the changes that existed before the verification.
+The last two commits are the audit commit and its merge commit; the audit commit contains the audit record and, for a milestone scope, the milestone record. The working tree shows only the changes that existed before the verification.
 
 6. Delete the merged audit branch:
 
@@ -300,7 +327,7 @@ git branch -d audit/<AUD-ID>
 
 Do not push. On an existing `audit/<AUD-ID>` branch, a failed commit, or a merge conflict: stop, leave the audit branch in place, and report it. Never amend, rebase, force, or reuse a commit or branch that already exists.
 
-Record the audit commit ID and the merge commit ID in the final report. Steps 14 and 15 are the only permitted writes; never edit code, statuses, or other records.
+Record the audit commit ID and the merge commit ID in the final report. Steps 14 and 15 are the only permitted writes; never edit code, other statuses, or other records.
 
 ## Report
 
@@ -322,6 +349,7 @@ Return:
 - **Severity counts**: per category and overall: blocker / high / medium / low.
 - **Decision**: accepted, or correction tasks requested with the findings named.
 - **Audit record**: `AUD` ID and status `issued`, or `not created`.
+- **Milestone closure**: `MS` ID and status `closed`, `already closed`, or `not applicable` for a task or release scope.
 - **Audit commit**: audit commit ID and merge commit ID on the base branch, or `deferred to release`.
 - **Limitations**: unavailable tools, unreadable records, unverified controls.
 - **Verdict**: `pass`, `corrections required`, or `blocked`.
@@ -342,14 +370,15 @@ Stop and report when:
 - after all prior reviews pass, `rust-dev` cannot be started or returns no runnable artifact;
 - after all prior reviews pass, a milestone or release has no runnable executable for manual testing;
 - the user does not accept the verification or requests correction tasks;
-- the accepted verification audit record cannot be created;
+- the accepted verification audit record cannot be created, or the accepted milestone cannot be closed;
 - the audit branch already exists, or the audit commit or merge fails or conflicts;
-- verification would require editing code, configuration, managed records, or status.
+- verification would require editing code, configuration, managed records, or statuses other than the accepted milestone closure.
 
 ## Rules
 
-- Read-only except the accepted audit record and its commit and merge: never edit code, tests, manifests, lockfiles, CI, requirements, specifications, test cases, tasks, milestones, releases, or managed files.
-- Never stage, commit, or merge anything other than the audit record; leave pre-existing working-tree changes untouched.
+- Read-only except the accepted audit record, the accepted milestone closure, and their commit and merge: never edit code, tests, manifests, lockfiles, CI, requirements, specifications, test cases, tasks, milestones, releases, or managed files.
+- Close only the verified milestone, only after the user accepts a `pass` verdict and the audit is `issued`; never close another milestone or a milestone for a task or release scope.
+- Never stage, commit, or merge anything other than the audit record and the milestone record; leave pre-existing working-tree changes untouched.
 - Never push, amend, rebase, force, or reuse an existing commit or branch.
 - Never create correction tasks; report the findings so the owning agent can create them.
 - Never reveal secrets or exploit-ready payloads; redact values and report locations.
