@@ -8,6 +8,20 @@ use papyrus_core::model::{Config, RecordModel};
 
 use crate::descriptor::Descriptor;
 
+/// The place of one row in the shared list layout.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RowKind {
+    /// A row with no hierarchy, such as a simple or formatted record.
+    Plain,
+    /// A grouped-record group row that carries a toggle.
+    Group,
+    /// A read-only grouped-record member row owned by `group`.
+    Member {
+        /// Owning group identifier.
+        group: String,
+    },
+}
+
 /// One row of the shared list layout.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
@@ -21,6 +35,8 @@ pub struct Row {
     pub status: String,
     /// Slot values in the descriptor's configured order.
     pub slots: Vec<String>,
+    /// Place of the row in the shared layout.
+    pub kind: RowKind,
 }
 
 /// Loads the active rows of `descriptor` in list order.
@@ -51,6 +67,7 @@ fn hydrate(
     descriptor: &Descriptor,
     row: DocumentRow,
 ) -> Result<Row, RecordError> {
+    let kind = kind_for(&descriptor.model, &row.id);
     if descriptor.model == RecordModel::Formatted {
         let record = FormattedRecord::load(project_root, config, &descriptor.slug, &row.id)?;
         return Ok(Row {
@@ -59,6 +76,7 @@ fn hydrate(
             labels: None,
             status: record.status,
             slots: empty_slots(descriptor),
+            kind,
         });
     }
     let record = DocumentRecord::load(project_root, config, &descriptor.slug, &row.id)?;
@@ -73,7 +91,24 @@ fn hydrate(
         labels: row.labels,
         status: record.status.unwrap_or_default(),
         slots,
+        kind,
     })
+}
+
+/// Classifies a row by its document model and identifier shape.
+///
+/// A grouped-record identifier without a dot names a group; a dotted identifier
+/// names a member whose owning group is the part before the first dot.
+fn kind_for(model: &RecordModel, id: &str) -> RowKind {
+    if *model != RecordModel::Grouped {
+        return RowKind::Plain;
+    }
+    match id.split_once('.') {
+        Some((group, _)) => RowKind::Member {
+            group: group.to_owned(),
+        },
+        None => RowKind::Group,
+    }
 }
 
 fn empty_slots(descriptor: &Descriptor) -> Vec<String> {

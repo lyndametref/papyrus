@@ -2,7 +2,7 @@
 id: TASK-022
 title: "Merge and collapse grouped-record rows in the browser list"
 created_date: '2026-12-06T11:26:13Z'
-updated_date: '2026-12-06T11:26:13Z'
+updated_date: '2026-12-06T13:30:50Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -21,7 +21,7 @@ references:
   - TC-264
   - TC-265
   - TC-266
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-004
 dependencies:
@@ -121,3 +121,5 @@ Reuses the browser list route, shared layout, and descriptor delivered by TASK-0
 - [ ] Toggling affects only the selected group's member rows; the group row and every other group are unchanged.
 - [ ] Member rows are read-only and carry no reference list.
 - [ ] Rendering the grouped list writes no record, configuration, or other persistent file.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass

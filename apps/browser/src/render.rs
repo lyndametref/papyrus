@@ -1,10 +1,13 @@
 //! Rendering the shared list page and the shared not-found page.
 
+use papyrus_core::model::RecordModel;
+
 use crate::descriptor::Descriptor;
-use crate::rows::Row;
+use crate::rows::{Row, RowKind};
 
 const PAGE: &str = include_str!("../assets/page.html");
 const STYLESHEET: &str = include_str!("../assets/app.css");
+const SCRIPT: &str = include_str!("../assets/app.js");
 const NOT_FOUND: &str = "<header class=\"surface-header\"><h1>Page not found</h1></header><p>The requested page does not exist.</p>";
 
 /// Returns the bundled stylesheet.
@@ -13,15 +16,24 @@ pub fn stylesheet() -> &'static str {
     STYLESHEET
 }
 
-/// Renders the list page for one descriptor and its rows.
+/// Returns the bundled group-toggle script.
 #[must_use]
-pub fn list(descriptor: &Descriptor, rows: &[Row]) -> String {
-    let content = format!(
+pub fn script() -> &'static str {
+    SCRIPT
+}
+
+/// Renders the list page for one descriptor, its rows, and the expanded groups.
+#[must_use]
+pub fn list(descriptor: &Descriptor, rows: &[Row], expanded: &[String]) -> String {
+    let mut content = format!(
         "<header class=\"surface-header\"><h1>{}</h1><p class=\"summary\">{}</p></header>{}",
         escape(&descriptor.plural),
         escape(&descriptor.summary),
-        table(descriptor, rows)
+        table(descriptor, rows, expanded)
     );
+    if descriptor.model == RecordModel::Grouped {
+        content.push_str("<script src=\"/assets/app.js\" defer></script>");
+    }
     page(&format!("{} — Papyrus", descriptor.plural), &content)
 }
 
@@ -45,7 +57,7 @@ fn page(title: &str, content: &str) -> String {
         .replace("{{CONTENT}}", content)
 }
 
-fn table(descriptor: &Descriptor, rows: &[Row]) -> String {
+fn table(descriptor: &Descriptor, rows: &[Row], expanded: &[String]) -> String {
     let mut headers = String::from(
         "<th scope=\"col\" class=\"col-id\">ID</th><th scope=\"col\" class=\"col-title\">Title</th><th scope=\"col\" class=\"col-status\">Status</th>",
     );
@@ -56,22 +68,83 @@ fn table(descriptor: &Descriptor, rows: &[Row]) -> String {
             escape(&humanize(slot))
         ));
     }
+    let known = known_expansion(rows, expanded);
     let body = rows
         .iter()
-        .map(|row| row_html(descriptor, row))
+        .map(|row| match &row.kind {
+            RowKind::Plain => row_html(descriptor, row),
+            RowKind::Group => group_row_html(descriptor, row, &known),
+            RowKind::Member { group } => member_row_html(descriptor, row, group, &known),
+        })
         .collect::<String>();
     format!(
         "<table class=\"record-list\"><thead><tr>{headers}</tr></thead><tbody>{body}</tbody></table>"
     )
 }
 
+/// Drops every requested value that names no group in the current list.
+fn known_expansion(rows: &[Row], expanded: &[String]) -> Vec<String> {
+    let groups = rows
+        .iter()
+        .filter(|row| matches!(row.kind, RowKind::Group))
+        .map(|row| row.id.as_str())
+        .collect::<Vec<_>>();
+    expanded
+        .iter()
+        .filter(|value| groups.contains(&value.as_str()))
+        .cloned()
+        .collect()
+}
+
 fn row_html(descriptor: &Descriptor, row: &Row) -> String {
+    let cells = row_cells(descriptor, row);
+    format!(
+        "<tr class=\"record-row\" data-id=\"{}\"><td class=\"id\">{}</td>{cells}</tr>",
+        escape(&row.id),
+        escape(&row.id)
+    )
+}
+
+fn group_row_html(descriptor: &Descriptor, row: &Row, expanded: &[String]) -> String {
+    let is_expanded = is_expanded(expanded, &row.id);
+    let href = toggle_href(descriptor, &row.id, expanded, is_expanded);
+    let toggle = format!(
+        "<a class=\"group-toggle\" href=\"{}\" data-group=\"{}\" aria-expanded=\"{}\">{}</a>",
+        escape(&href),
+        escape(&row.id),
+        expanded_state(is_expanded),
+        escape(&row.id)
+    );
+    let cells = row_cells(descriptor, row);
+    format!(
+        "<tr class=\"record-row group-row\" data-id=\"{}\"><td class=\"id\">{toggle}</td>{cells}</tr>",
+        escape(&row.id)
+    )
+}
+
+fn member_row_html(descriptor: &Descriptor, row: &Row, group: &str, expanded: &[String]) -> String {
+    let hidden = if is_expanded(expanded, group) {
+        ""
+    } else {
+        " hidden"
+    };
+    let cells = row_cells(descriptor, row);
+    format!(
+        "<tr class=\"record-row member-row\" data-id=\"{}\" data-group=\"{}\"{}><td class=\"id\">{}</td>{cells}</tr>",
+        escape(&row.id),
+        escape(group),
+        hidden,
+        escape(&row.id)
+    )
+}
+
+fn row_cells(descriptor: &Descriptor, row: &Row) -> String {
     let labels = row
         .labels
         .as_deref()
         .filter(|labels| !labels.is_empty())
         .map_or_else(String::new, labels_html);
-    let title = format!("<td class=\"title\">{}{}</td>", escape(&row.title), labels);
+    let title = format!("<td class=\"title\">{}{labels}</td>", escape(&row.title));
     let mut slots = String::new();
     for (index, slot) in descriptor.slots.iter().enumerate() {
         let value = row.slots.get(index).map_or("", String::as_str);
@@ -82,11 +155,43 @@ fn row_html(descriptor: &Descriptor, row: &Row) -> String {
         ));
     }
     format!(
-        "<tr class=\"record-row\" data-id=\"{}\"><td class=\"id\">{}</td>{title}<td class=\"status\">{}</td>{slots}</tr>",
-        escape(&row.id),
-        escape(&row.id),
+        "{title}<td class=\"status\">{}</td>{slots}",
         escape(&row.status)
     )
+}
+
+fn is_expanded(expanded: &[String], group: &str) -> bool {
+    expanded.iter().any(|value| value == group)
+}
+
+fn expanded_state(is_expanded: bool) -> &'static str {
+    if is_expanded { "true" } else { "false" }
+}
+
+fn toggle_href(
+    descriptor: &Descriptor,
+    group: &str,
+    expanded: &[String],
+    is_expanded: bool,
+) -> String {
+    let mut groups: Vec<&str> = expanded
+        .iter()
+        .map(String::as_str)
+        .filter(|value| *value != group)
+        .collect();
+    if !is_expanded {
+        groups.push(group);
+    }
+    let mut href = format!("/types/{}/records", descriptor.slug);
+    if !groups.is_empty() {
+        href.push('?');
+        let parameters = groups
+            .iter()
+            .map(|value| format!("expanded={value}"))
+            .collect::<Vec<_>>();
+        href.push_str(&parameters.join("&"));
+    }
+    href
 }
 
 fn labels_html(labels: &[String]) -> String {

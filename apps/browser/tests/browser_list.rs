@@ -83,16 +83,7 @@ fn should_serve_a_newly_configured_type_without_per_type_presentation() {
 
 #[test]
 fn should_keep_the_shared_list_column_order() {
-    let project = Project::new(WIDGET_TYPES);
-    project.write(
-        "docs/widgets/WGT-001.md",
-        &document(
-            "WGT-001",
-            "Access review",
-            "active",
-            "owner: platform\nreviewer: ada\n",
-        ),
-    );
+    let project = widget_project();
     let response = browser(&project).handle("/types/widget/records");
     set_status(&response, 200);
     assert!(response.body.contains("class=\"surface\""));
