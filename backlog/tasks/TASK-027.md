@@ -2,7 +2,7 @@
 id: TASK-027
 title: "Share common backlog front matter and remove the task body re-export module"
 created_date: '2026-12-06T17:02:20Z'
-updated_date: '2026-12-06T17:02:20Z'
+updated_date: '2026-12-06T17:36:50Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -21,7 +21,7 @@ references:
   - TC-241
   - TC-243
   - TC-244
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-006
 dependencies: []
@@ -103,3 +103,5 @@ none.
 - [ ] Unknown front-matter keys stay ignored and are preserved exactly as stored on every write (TC-239).
 - [ ] The task parser imports its criteria and description helpers from the shared backlog body module and the re-export-only task body module is absent.
 - [ ] The TECH-031, TECH-007 and TECH-010 sections describing general front-matter keys, engine-owned keys and built-in attributes still match the implemented code after the change; compare each affected section with the code and report any drift for a separate specification correction, without editing specification records in this task.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass
