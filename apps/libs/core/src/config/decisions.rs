@@ -8,6 +8,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::backlog::decision::uses_type_directories;
 use crate::model::Config;
 use crate::sanitize;
 
@@ -166,13 +167,13 @@ fn decision_type<'a>(config: &'a Config, identifier: &str) -> Option<(&'a str, &
 }
 
 fn expected_location(config: &Config, slug: &str, directory: &str) -> (Vec<PathBuf>, String) {
-    let (active, target) = if config.decision_types.len() == 1 {
-        (PathBuf::new(), "the decision root".to_owned())
-    } else {
+    let (active, target) = if uses_type_directories(config) {
         (
             PathBuf::from(directory),
             format!("decision_types.{slug}.directory {directory}"),
         )
+    } else {
+        (PathBuf::new(), "the decision root".to_owned())
     };
     let archived = active.join("archive");
     (vec![active, archived], target)

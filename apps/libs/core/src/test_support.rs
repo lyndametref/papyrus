@@ -43,18 +43,23 @@ pub struct TestDir {
     path: PathBuf,
 }
 
-/// Writes a managed decision file with a front-matter identifier.
-pub(crate) fn write_decision(dir: &TestDir, relative: &str, identifier: &str) -> PathBuf {
+/// Writes a text file under the test directory, creating its parent folders.
+pub(crate) fn write_text(dir: &TestDir, relative: &str, text: &str) -> PathBuf {
     let path = dir.path().join(relative);
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).expect("decision folder must be created");
+        std::fs::create_dir_all(parent).expect("fixture folder must be created");
     }
-    std::fs::write(
-        &path,
-        format!("---\nid: {identifier}\ntitle: Test\n---\n# Test\n"),
-    )
-    .expect("decision file must be written");
+    std::fs::write(&path, text).expect("fixture file must be written");
     path
+}
+
+/// Writes a managed decision file with a front-matter identifier.
+pub(crate) fn write_decision(dir: &TestDir, relative: &str, identifier: &str) -> PathBuf {
+    write_text(
+        dir,
+        relative,
+        &format!("---\nid: {identifier}\ntitle: Test\n---\n# Test\n"),
+    )
 }
 
 impl TestDir {

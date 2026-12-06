@@ -1,12 +1,13 @@
 //! Papyrus command-line interface.
 
+use std::ffi::OsStr;
 use std::io::{self, BufRead, BufReader, IsTerminal};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use papyrus_core::backlog::record::RecordError;
-use papyrus_core::config::ConfigError;
+use papyrus_core::config::{ConfigError, LoadedConfig};
 use papyrus_core::init::selector::{
     self, ByteKeySource, SelectorState, SizeSource, SttySizeSource, SttyTerminalMode,
     interactive_available,
@@ -17,14 +18,18 @@ use papyrus_core::{
 };
 
 mod config;
+mod decision;
 mod document;
 mod milestone;
 mod release;
+mod startup;
 mod task;
 mod view;
 
 fn main() -> ExitCode {
-    let matches = match command().try_get_matches() {
+    let startup = startup::StartupOptions::scan(std::env::args_os());
+    let loaded = config::load_for_startup(&startup);
+    let matches = match command_with(loaded.as_ref()).try_get_matches() {
         Ok(matches) => matches,
         Err(error) => error.exit(),
     };
@@ -37,8 +42,13 @@ fn main() -> ExitCode {
     }
 }
 
+#[cfg(test)]
 fn command() -> Command {
-    global_arguments(Command::new("papyrus"))
+    command_with(None)
+}
+
+fn command_with(loaded: Option<&LoadedConfig>) -> Command {
+    let mut command = global_arguments(Command::new("papyrus"))
         .version(env!("CARGO_PKG_VERSION"))
         .about("Papyrus project and record tooling")
         .allow_external_subcommands(true)
@@ -46,7 +56,13 @@ fn command() -> Command {
         .subcommand(config::command())
         .subcommand(task::command())
         .subcommand(milestone::command())
-        .subcommand(release::command())
+        .subcommand(release::command());
+    if let Some(loaded) = loaded {
+        for slug in loaded.effective().decision_types.keys() {
+            command = command.subcommand(decision::command(slug));
+        }
+    }
+    command
 }
 
 fn global_arguments(command: Command) -> Command {
@@ -104,7 +120,16 @@ fn run(matches: &ArgMatches) -> Result<(), CliError> {
         "task" => task::run_task(matches, sub_matches, loaded),
         "milestone" => milestone::run_milestone(matches, sub_matches, loaded),
         "release" => release::run_release(matches, sub_matches, loaded),
-        other => document::run_document(matches, other, sub_matches, loaded),
+        other => {
+            let configured = loaded
+                .as_ref()
+                .is_some_and(|(_, loaded)| loaded.effective().decision_types.contains_key(other));
+            if configured {
+                decision::run_decision(matches, other, sub_matches, loaded)
+            } else {
+                document::run_document(matches, other, sub_matches, loaded)
+            }
+        }
     })
 }
 
@@ -119,7 +144,7 @@ fn run_init(root: &ArgMatches, init: &ArgMatches) -> Result<(), InitError> {
     let dir = root
         .get_one::<String>("dir")
         .or_else(|| init.get_one::<String>("dir"));
-    let project_dir = resolve_project_dir(dir.map(String::as_str))?;
+    let project_dir = resolve_project_dir(dir.map(String::as_str).map(OsStr::new))?;
     let stdin_terminal = io::stdin().is_terminal();
     let mut reader = BufReader::new(io::stdin());
     let selection = select_record_types(name, &mut reader, color_enabled(root))?;
@@ -139,7 +164,7 @@ fn run_init(root: &ArgMatches, init: &ArgMatches) -> Result<(), InitError> {
 /// Where the project directory was selected from.
 enum ProjectDirSource {
     /// An explicit `--dir` value.
-    Explicit(String),
+    Explicit(std::ffi::OsString),
     /// The `PAPYRUS_DIR` environment variable.
     Environment(std::ffi::OsString),
     /// The process working directory.
@@ -147,9 +172,9 @@ enum ProjectDirSource {
 }
 
 /// Resolves the project directory from `--dir`, `PAPYRUS_DIR`, or the working directory.
-fn project_dir_source(explicit: Option<&str>) -> Result<ProjectDirSource, std::io::Error> {
+fn project_dir_source(explicit: Option<&OsStr>) -> Result<ProjectDirSource, std::io::Error> {
     match explicit {
-        Some(value) => Ok(ProjectDirSource::Explicit(value.to_owned())),
+        Some(value) => Ok(ProjectDirSource::Explicit(value.to_os_string())),
         None => match std::env::var_os("PAPYRUS_DIR") {
             Some(value) => Ok(ProjectDirSource::Environment(value)),
             None => std::env::current_dir().map(ProjectDirSource::Current),
@@ -186,10 +211,9 @@ fn select_record_types(
     selector::confirm_degraded(&mut state, stdin_terminal, reader, &mut out, width).map_err(runtime)
 }
 
-fn resolve_project_dir(explicit: Option<&str>) -> Result<PathBuf, InitError> {
+fn resolve_project_dir(explicit: Option<&OsStr>) -> Result<PathBuf, InitError> {
     match project_dir_source(explicit).map_err(runtime)? {
-        ProjectDirSource::Explicit(value) => validated_project_dir(&value),
-        ProjectDirSource::Environment(value) => {
+        ProjectDirSource::Explicit(value) | ProjectDirSource::Environment(value) => {
             let value = value.into_string().map_err(|_| {
                 InitError::Validation(vec!["--dir: must be valid UTF-8".to_owned()])
             })?;

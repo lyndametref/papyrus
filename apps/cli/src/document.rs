@@ -9,6 +9,7 @@ use papyrus_core::backlog::record::OutputFormat;
 use papyrus_core::document::{DocumentRecord, DocumentRow, FormattedRecord};
 use papyrus_core::model::{Config, DocumentType, RecordModel};
 
+use crate::view::{unknown_command, validate_identifier};
 use crate::{CliError, InitError, color_enabled, config};
 
 /// The subcommand parsed for a configured document type.
@@ -121,10 +122,6 @@ fn run_view(
     Ok(())
 }
 
-fn unknown_command(slug: &str) -> CliError {
-    InitError::Usage(format!("unknown command {slug}")).into()
-}
-
 /// Parses the subcommand and the global output options of a document type.
 fn document_request(
     root: &ArgMatches,
@@ -173,17 +170,6 @@ fn output_format(root: &ArgMatches, parsed: &ArgMatches) -> OutputFormat {
 /// Returns whether ANSI styling is applied for this run.
 fn style_enabled(color: bool, no_color: bool, terminal: bool) -> bool {
     color && !no_color && terminal
-}
-
-/// Rejects an identifier that carries a control character such as a newline.
-fn validate_identifier(id: &str) -> Result<(), CliError> {
-    if id.chars().any(char::is_control) {
-        return Err(InitError::Validation(vec![format!(
-            "{id}: identifier must not contain control characters"
-        )])
-        .into());
-    }
-    Ok(())
 }
 
 #[cfg(test)]
