@@ -207,3 +207,113 @@ fn should_render_the_successor_as_a_json_value() {
     let value: serde_json::Value = serde_json::from_str(&rendered).expect("output is json");
     assert_eq!(value["superseded_by"], "ADR-002");
 }
+
+fn decision_markdown(id: &str, status: &str) -> String {
+    FULL_DECISION
+        .replace("ADR-001", id)
+        .replace("status: proposed", &format!("status: {status}"))
+}
+
+#[test]
+fn should_list_only_the_active_decisions_of_the_requested_type() {
+    let dir = TestDir::new();
+    write_text(
+        &dir,
+        "decisions/adr/ADR-001.md",
+        &decision_markdown("ADR-001", "proposed"),
+    );
+    write_text(
+        &dir,
+        "decisions/adr/ADR-002.md",
+        &decision_markdown("ADR-002", "accepted"),
+    );
+    write_text(
+        &dir,
+        "decisions/adr/archive/ADR-003.md",
+        &decision_markdown("ADR-003", "rejected"),
+    );
+    write_text(
+        &dir,
+        "decisions/bdr/BDR-001.md",
+        &decision_markdown("BDR-001", "proposed"),
+    );
+
+    let decisions = Decision::list(dir.path(), &seed_config(), "adr").expect("adr decisions list");
+    let ids = decisions
+        .iter()
+        .map(|decision| decision.id.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(ids, ["ADR-001", "ADR-002"]);
+}
+
+#[test]
+fn should_reject_a_listed_record_whose_prefix_names_another_type() {
+    let dir = TestDir::new();
+    write_text(
+        &dir,
+        "decisions/adr/BDR-001.md",
+        &decision_markdown("BDR-001", "proposed"),
+    );
+
+    let error = Decision::list(dir.path(), &seed_config(), "adr").expect_err("bdr is not adr");
+    assert!(matches!(&error, RecordError::NotFound { id, .. } if id == "BDR-001"));
+}
+
+#[test]
+fn should_list_root_decisions_when_one_type_is_configured() {
+    let dir = TestDir::new();
+    write_text(&dir, "decisions/ADR-001.md", FULL_DECISION);
+    write_text(
+        &dir,
+        "decisions/archive/ADR-002.md",
+        &decision_markdown("ADR-002", "rejected"),
+    );
+
+    let decisions =
+        Decision::list(dir.path(), &one_type_config(), "adr").expect("adr decisions list");
+    let ids = decisions
+        .iter()
+        .map(|decision| decision.id.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(ids, ["ADR-001"]);
+}
+
+#[test]
+fn should_render_a_decision_list_row_with_its_type_status_labels_and_dates() {
+    let rendered = Decision::render_list(&[full_decision()], OutputFormat::PlainText)
+        .expect("plain text list renders");
+    assert_eq!(
+        rendered,
+        "ADR-001: Adopt one console format [architecture, console] \
+         | Type: adr | Status: proposed \
+         | Created: 2026-12-01T10:00:00Z | Updated: 2026-12-02T11:30:00Z"
+    );
+}
+
+#[test]
+fn should_emit_decision_list_rows_as_json_values() {
+    assert_json(
+        Decision::render_list(&[full_decision()], OutputFormat::Json),
+        serde_json::json!([{
+            "id": "ADR-001",
+            "title": "Adopt one console format",
+            "labels": ["architecture", "console"],
+            "type": "adr",
+            "status": "proposed",
+            "created_date": "2026-12-01T10:00:00Z",
+            "updated_date": "2026-12-02T11:30:00Z"
+        }]),
+    );
+}
+
+#[test]
+fn should_render_an_empty_decision_list() {
+    assert_eq!(
+        Decision::render_list(&[], OutputFormat::PlainText).expect("plain text list renders"),
+        ""
+    );
+    assert_json(
+        Decision::render_list(&[], OutputFormat::Json),
+        serde_json::json!([]),
+    );
+}

@@ -14,7 +14,7 @@ mod tests;
 
 use std::path::{Path, PathBuf};
 
-use super::record::{RecordError, is_identifier, locate_record, not_found};
+use super::record::{RecordError, is_identifier, locate_record, not_found, record_paths};
 use crate::model::{Config, DecisionType};
 
 /// One loaded decision record.
@@ -79,6 +79,48 @@ impl Decision {
     /// Returns [`RecordError::Serialization`] when the JSON encoding fails.
     pub fn render(&self, format: OutputFormat) -> Result<String, RecordError> {
         render::render(self, format)
+    }
+
+    /// Lists the active decisions of the configured type `slug`.
+    ///
+    /// Only the type's active folder is read, so the archive folder and every
+    /// other configured type's directory are excluded.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RecordError::NotFound`] when the slug is not configured or a
+    /// listed identifier prefix names another configured type,
+    /// [`RecordError::Io`] when a decision folder or file cannot be read, and
+    /// [`RecordError::Parse`] when a decision is invalid.
+    pub fn list(
+        project_root: &Path,
+        config: &Config,
+        slug: &str,
+    ) -> Result<Vec<Self>, RecordError> {
+        let entry = config
+            .decision_types
+            .get(slug)
+            .ok_or_else(|| not_found("decision", slug))?;
+        let base = record_base(project_root, config, entry);
+        record_paths(&base, "md")?
+            .into_iter()
+            .map(|path| {
+                let text = std::fs::read_to_string(&path)
+                    .map_err(|error| RecordError::Io(format!("{}: {error}", path.display())))?;
+                let decision = Self::parse(&text, slug)?;
+                resolve_type(config, slug, &decision.id)?;
+                Ok(decision)
+            })
+            .collect()
+    }
+
+    /// Renders decision list rows as plain text or JSON values.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RecordError::Serialization`] when the JSON encoding fails.
+    pub fn render_list(decisions: &[Self], format: OutputFormat) -> Result<String, RecordError> {
+        render::render_list(decisions, format)
     }
 }
 

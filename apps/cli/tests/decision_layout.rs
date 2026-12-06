@@ -8,11 +8,11 @@ mod common;
 use std::fs;
 use std::path::PathBuf;
 
-use common::{TempProject, assert_success, config_text, run, stderr, write_decision};
+use common::{
+    ADR_TYPE, BDR_TYPE, TempProject, assert_success, config_text, run, stderr, write_decision,
+};
 
 const BASE: &str = include_str!("../../test-fixtures/config/base.yml");
-const ADR_TYPE: &str = "  adr:\n    prefix: ADR\n    directory: adr\n";
-const BDR_TYPE: &str = "  bdr:\n    prefix: BDR\n    directory: bdr\n";
 const DTEST_TYPE: &str = "  dtest:\n    prefix: DTS\n    directory: dtest\n";
 
 fn write_config(project: &TempProject, types: &[&str]) {

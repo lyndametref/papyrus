@@ -52,3 +52,46 @@ fn json(decision: &Decision) -> Result<String, RecordError> {
         "updated_date": decision.updated_date,
     }))
 }
+
+pub(super) fn render_list(
+    decisions: &[Decision],
+    format: OutputFormat,
+) -> Result<String, RecordError> {
+    match format {
+        OutputFormat::PlainText => Ok(decisions
+            .iter()
+            .map(plain_text_row)
+            .collect::<Vec<_>>()
+            .join("\n")),
+        OutputFormat::Json => encode_json(serde_json::Value::Array(
+            decisions.iter().map(json_row).collect(),
+        )),
+    }
+}
+
+fn plain_text_row(decision: &Decision) -> String {
+    let mut line = format!("{}: {}", decision.id, decision.title);
+    if !decision.labels.is_empty() {
+        line.push_str(&format!(" [{}]", decision.labels.join(", ")));
+    }
+    line.push_str(&format!(
+        " | Type: {} | Status: {} | Created: {} | Updated: {}",
+        decision.decision_type,
+        decision.status.as_deref().unwrap_or_default(),
+        decision.created_date.as_deref().unwrap_or_default(),
+        decision.updated_date.as_deref().unwrap_or_default(),
+    ));
+    line
+}
+
+fn json_row(decision: &Decision) -> serde_json::Value {
+    serde_json::json!({
+        "id": decision.id,
+        "title": decision.title,
+        "labels": decision.labels,
+        "type": decision.decision_type,
+        "status": decision.status,
+        "created_date": decision.created_date,
+        "updated_date": decision.updated_date,
+    })
+}

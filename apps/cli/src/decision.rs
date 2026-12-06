@@ -1,7 +1,10 @@
 //! The configured decision-type command family and its view.
 
+use std::path::Path;
+
 use clap::{Arg, ArgMatches, Command};
 use papyrus_core::backlog::decision::Decision;
+use papyrus_core::model::Config;
 
 use crate::view::unknown_command;
 use crate::{CliError, InitError, config, view};
@@ -10,6 +13,7 @@ use crate::{CliError, InitError, config, view};
 pub(super) fn command(slug: &str) -> Command {
     Command::new(slug.to_owned())
         .about(format!("Manage {slug} decisions."))
+        .subcommand(Command::new("list").about("List decisions"))
         .subcommand(
             Command::new("view").about("View one decision").arg(
                 Arg::new("id")
@@ -34,14 +38,39 @@ pub(super) fn run_decision(
     if !config.decision_types.contains_key(slug) {
         return Err(unknown_command(slug));
     }
-    let Some(("view", view_matches)) = decision.subcommand() else {
-        return Err(InitError::Usage(format!("{slug} requires a command")).into());
-    };
+    match decision.subcommand() {
+        Some(("list", _)) => run_list(&project_dir, config, root, slug),
+        Some(("view", view_matches)) => run_view(&project_dir, config, root, slug, view_matches),
+        _ => Err(InitError::Usage(format!("{slug} requires a command")).into()),
+    }
+}
+
+fn run_list(
+    project_dir: &Path,
+    config: &Config,
+    root: &ArgMatches,
+    slug: &str,
+) -> Result<(), CliError> {
+    let decisions = Decision::list(project_dir, config, slug)?;
+    let rendered = Decision::render_list(&decisions, view::format(root))?;
+    if !rendered.is_empty() {
+        println!("{rendered}");
+    }
+    Ok(())
+}
+
+fn run_view(
+    project_dir: &Path,
+    config: &Config,
+    root: &ArgMatches,
+    slug: &str,
+    view_matches: &ArgMatches,
+) -> Result<(), CliError> {
     let id = view_matches
         .get_one::<String>("id")
         .ok_or_else(|| InitError::Usage(format!("{slug} view requires an identifier")))?;
     view::validate_identifier(id)?;
-    let record = Decision::load(&project_dir, config, slug, id)?;
+    let record = Decision::load(project_dir, config, slug, id)?;
     println!("{}", record.render(view::format(root))?);
     Ok(())
 }
@@ -60,6 +89,15 @@ mod tests {
             view.get_one::<String>("id").map(String::as_str),
             Some("ADR-001")
         );
+    }
+
+    #[test]
+    fn should_accept_the_list_verb_without_an_identifier() {
+        let parsed = command("adr")
+            .try_get_matches_from(["adr", "list"])
+            .expect("list arguments are valid");
+        let (name, _) = parsed.subcommand().expect("list subcommand exists");
+        assert_eq!(name, "list");
     }
 
     #[test]
