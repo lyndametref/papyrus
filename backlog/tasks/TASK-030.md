@@ -2,7 +2,7 @@
 id: TASK-030
 title: "Make the CLI pseudo-terminal tests independent of TERM and startup timing"
 created_date: '2026-12-06T17:02:46Z'
-updated_date: '2026-12-06T17:02:46Z'
+updated_date: '2026-12-06T19:27:37Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -17,7 +17,7 @@ references:
   - TC-197
   - TC-199
   - TC-201
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-006
 dependencies: []
@@ -101,3 +101,5 @@ none.
 - [ ] The walkthrough writes only selected Seed entries and a non-interactive run writes every entry of both families (TC-199, TC-201).
 - [ ] The PTY harness sets a supported TERM on the child and waits a bounded amount for the selector's first frame before sending the first key, so the three full-screen tests pass with TERM unset, TERM=dumb and TERM=xterm.
 - [ ] The TECH-023 sections on detection, interrupt and test seams and the TECH-029 init flow still match the implemented code after the harness change; compare each affected section with the code and report any drift for a separate specification correction, without editing specification records in this task.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass

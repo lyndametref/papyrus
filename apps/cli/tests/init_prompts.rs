@@ -8,7 +8,8 @@ mod common;
 #[cfg(unix)]
 use std::os::unix::process::ExitStatusExt;
 
-use common::{TempProject, assert_success, config_text, require_script, run, run_under_pty_chunks};
+use common::pty::{require_script, run_under_pty_chunks};
+use common::{TempProject, assert_success, config_text, run};
 
 fn assert_prompted_yaml(project: &TempProject) {
     let text = config_text(project);
