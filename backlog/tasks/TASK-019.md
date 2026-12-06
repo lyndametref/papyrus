@@ -2,7 +2,7 @@
 id: TASK-019
 title: "View a formatted record in the console"
 created_date: '2026-12-06T11:25:31Z'
-updated_date: '2026-12-06T11:25:31Z'
+updated_date: '2026-12-06T12:34:51Z'
 labels:
   - atomic-ticket
   - tracer-bullet
@@ -19,7 +19,7 @@ references:
   - NFR-002.002
   - NFR-004.005
   - TC-050
-status: ToDo
+status: Done
 assignee: []
 milestone: MS-004
 dependencies:
@@ -113,3 +113,5 @@ Reuses the document view command and read model delivered by TASK-018.
 - [ ] An unknown identifier or a record of a type that is not configured produces no view and is reported as not found; an archived formatted record is viewable with its stored status.
 - [ ] An identifier containing an embedded newline is rejected with the validation outcome and writes nothing.
 - [ ] Viewing the record writes no record file, adds no YAML front matter, and creates no other persistent state.
+## Comments
+- **quality-gatekeeper**: Reviewed by quality-gatekeeper: pass

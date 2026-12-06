@@ -43,6 +43,19 @@ pub struct Member {
     pub title: String,
 }
 
+/// A loaded `formatted-record` HTML document.
+#[derive(Debug, Clone)]
+pub struct FormattedRecord {
+    /// Record identifier.
+    pub id: String,
+    /// Record title from the HTML `<title>` element.
+    pub title: String,
+    /// Stored state from the HTML metadata comment.
+    pub status: String,
+    /// Stored references from the HTML metadata comment.
+    pub references: Vec<String>,
+}
+
 /// A loaded Markdown document record.
 #[derive(Debug, Clone)]
 pub struct DocumentRecord {

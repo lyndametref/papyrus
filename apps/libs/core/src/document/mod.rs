@@ -1,9 +1,10 @@
-//! Loading and rendering the Markdown document models.
+//! Loading and rendering the document models.
 //!
-//! A document record is projected from its YAML front matter and its body
-//! sections. The console view renders the declared fields in field-sequence
-//! order and never writes to the project.
+//! A Markdown record is projected from its YAML front matter and its body
+//! sections; a `formatted-record` is projected from its HTML title and metadata
+//! comment. The console view never writes to the project.
 
+mod formatted;
 mod front_matter;
 pub(crate) mod markdown;
 mod members;
@@ -12,4 +13,4 @@ mod record;
 mod render;
 mod types;
 
-pub use types::{DocumentRecord, FieldValue, Member, Section};
+pub use types::{DocumentRecord, FieldValue, FormattedRecord, Member, Section};

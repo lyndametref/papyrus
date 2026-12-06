@@ -77,19 +77,20 @@ pub fn is_identifier(id: &str, prefix: &str) -> bool {
         })
 }
 
-/// Locates the active or archived Markdown file for `id` under `base`.
+/// Locates the active or archived file for `id` under `base`.
 ///
 /// # Errors
 ///
-/// Returns [`RecordError::NotFound`] when neither `base/{id}.md` nor
-/// `base/archive/{id}.md` exists.
+/// Returns [`RecordError::NotFound`] when neither `base/{id}.{extension}` nor
+/// `base/archive/{id}.{extension}` exists.
 pub(crate) fn locate_record(
     base: &Path,
     id: &str,
+    extension: &str,
     kind: &'static str,
 ) -> Result<PathBuf, RecordError> {
-    let active = base.join(format!("{id}.md"));
-    let archived = base.join("archive").join(format!("{id}.md"));
+    let active = base.join(format!("{id}.{extension}"));
+    let archived = base.join("archive").join(format!("{id}.{extension}"));
     if active.is_file() {
         Ok(active)
     } else if archived.is_file() {
@@ -124,7 +125,7 @@ pub(crate) fn read_record(
         });
     }
     let base = project_root.join(&config.backlog_directory).join(folder);
-    let path = locate_record(&base, id, kind)?;
+    let path = locate_record(&base, id, "md", kind)?;
     fs::read_to_string(&path)
         .map_err(|error| RecordError::Io(format!("{}: {error}", path.display())))
 }
