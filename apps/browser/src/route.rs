@@ -3,8 +3,13 @@
 /// One resolved browser route.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Route {
-    /// `GET /types/<slug>/records`.
-    List(String),
+    /// `GET /types/<slug>/records`, with the named expanded groups.
+    List {
+        /// Configured document-type slug.
+        slug: String,
+        /// Groups named by the repeatable `expanded` query value.
+        expanded: Vec<String>,
+    },
     /// A bundled asset under `/assets/`.
     Asset(String),
     /// No route matches; the shared not-found page is served.
@@ -18,17 +23,29 @@ pub enum Route {
 /// is never joined to a filesystem path.
 #[must_use]
 pub fn parse(target: &str) -> Route {
-    let path = target.split('?').next().unwrap_or_default();
+    let (path, query) = target.split_once('?').unwrap_or((target, ""));
     let Some(decoded) = percent_decode(path) else {
         return Route::NotFound;
     };
     if let Some(slug) = list_slug(&decoded) {
-        return Route::List(slug);
+        return Route::List {
+            slug,
+            expanded: expanded_groups(query),
+        };
     }
     match asset_name(&decoded) {
         Some(name) => Route::Asset(name),
         None => Route::NotFound,
     }
+}
+
+fn expanded_groups(query: &str) -> Vec<String> {
+    query
+        .split('&')
+        .filter_map(|pair| pair.split_once('='))
+        .filter(|(key, _)| *key == "expanded")
+        .filter_map(|(_, value)| percent_decode(value))
+        .collect()
 }
 
 fn list_slug(path: &str) -> Option<String> {
@@ -77,7 +94,10 @@ mod tests {
     fn should_resolve_a_list_route_from_the_configured_slug() {
         assert_eq!(
             parse("/types/widget/records"),
-            Route::List("widget".to_owned())
+            Route::List {
+                slug: "widget".to_owned(),
+                expanded: Vec::new(),
+            }
         );
     }
 
@@ -85,7 +105,21 @@ mod tests {
     fn should_percent_decode_the_path_in_a_single_pass() {
         assert_eq!(
             parse("/types/wid%67et/records?expanded=x"),
-            Route::List("widget".to_owned())
+            Route::List {
+                slug: "widget".to_owned(),
+                expanded: vec!["x".to_owned()],
+            }
+        );
+    }
+
+    #[test]
+    fn should_collect_every_expanded_query_value() {
+        assert_eq!(
+            parse("/types/widget/records?expanded=A&sort=id&expanded=B"),
+            Route::List {
+                slug: "widget".to_owned(),
+                expanded: vec!["A".to_owned(), "B".to_owned()],
+            }
         );
     }
 

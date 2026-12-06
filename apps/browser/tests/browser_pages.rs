@@ -14,7 +14,9 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-use common::{MOCK_TYPES, Project, WIDGET_TYPES, browser, document, formatted, set_status};
+use common::{
+    MOCK_TYPES, Project, WIDGET_TYPES, browser, bundle_project, document, formatted, set_status,
+};
 use papyrus_browser::serve;
 
 #[test]
@@ -37,6 +39,22 @@ fn should_write_no_record_or_configuration_when_rendering() {
         "/missing",
     ] {
         let _ = browser.handle(target);
+    }
+    assert_eq!(snapshot(project.root()), before);
+}
+
+#[test]
+fn should_write_no_record_or_configuration_when_rendering_a_grouped_list() {
+    let project = bundle_project();
+    let before = snapshot(project.root());
+    let browser = browser(&project);
+    for target in [
+        "/types/bundle/records",
+        "/types/bundle/records?expanded=BND-001",
+        "/types/bundle/records?expanded=ghost",
+    ] {
+        let response = browser.handle(target);
+        set_status(&response, 200);
     }
     assert_eq!(snapshot(project.root()), before);
 }

@@ -55,3 +55,21 @@ body {
     border-radius: 0.25rem;
     font-size: 0.8rem;
 }
+
+.member-row .id {
+    padding-left: 2rem;
+}
+
+.group-toggle {
+    font-weight: 600;
+}
+
+.group-toggle::before {
+    display: inline-block;
+    width: 1ch;
+    content: "\25B8";
+}
+
+.group-toggle[aria-expanded="true"]::before {
+    content: "\25BE";
+}

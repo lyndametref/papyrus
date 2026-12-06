@@ -82,17 +82,24 @@ impl Browser {
             Route::Asset(name) if name == "app.css" => {
                 Response::ok("text/css; charset=utf-8", render::stylesheet().to_owned())
             }
-            Route::List(slug) => self.list(&slug),
+            Route::Asset(name) if name == "app.js" => Response::ok(
+                "text/javascript; charset=utf-8",
+                render::script().to_owned(),
+            ),
+            Route::List { slug, expanded } => self.list(&slug, &expanded),
             Route::Asset(_) | Route::NotFound => Response::not_found(),
         }
     }
 
-    fn list(&self, slug: &str) -> Response {
+    fn list(&self, slug: &str, expanded: &[String]) -> Response {
         let Some(descriptor) = self.descriptors.get(slug) else {
             return Response::not_found();
         };
         match rows::load(&self.root, &self.config, descriptor) {
-            Ok(rows) => Response::ok("text/html; charset=utf-8", render::list(descriptor, &rows)),
+            Ok(rows) => Response::ok(
+                "text/html; charset=utf-8",
+                render::list(descriptor, &rows, expanded),
+            ),
             Err(_) => Response::internal_error(),
         }
     }
