@@ -58,7 +58,7 @@ pub struct FormattedRecord {
     pub document: String,
 }
 
-/// One row in a console document list.
+/// One row in a document list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DocumentRow {
     /// Record identifier.
@@ -67,6 +67,12 @@ pub struct DocumentRow {
     pub title: String,
     /// Labels when the record model carries them; `None` for a formatted record.
     pub labels: Option<Vec<String>>,
+    /// Stored status, when the record model carries it.
+    pub status: Option<String>,
+    /// Declared field values in field-sequence order.
+    pub sections: Vec<Section>,
+    /// Undeclared front-matter keys, shown read-only.
+    pub unknown: Vec<(String, serde_yaml::Value)>,
 }
 
 /// A loaded Markdown document record.

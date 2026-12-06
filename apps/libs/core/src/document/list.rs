@@ -1,6 +1,5 @@
 //! Listing the active records of one configured document type.
 
-use std::fs;
 use std::path::Path;
 
 use crate::backlog::record::{ListRow, OutputFormat, RecordError, record_paths, render_list};
@@ -58,15 +57,26 @@ fn markdown_rows(
     config: &Config,
     entry: &DocumentType,
 ) -> Result<Vec<DocumentRow>, RecordError> {
-    active_rows(project_root, config, entry, "md", markdown_row)
+    active_rows(project_root, config, entry, "md", |text, path| {
+        markdown_row(entry, text, path)
+    })
 }
 
-fn markdown_row(text: &str, _path: &Path) -> Result<DocumentRow, RecordError> {
-    let (general, _, _) = super::front_matter::parse(text)?;
+fn markdown_row(
+    entry: &DocumentType,
+    text: &str,
+    _path: &Path,
+) -> Result<DocumentRow, RecordError> {
+    let (general, mut mapping, body) = super::front_matter::parse(text)?;
+    let role = super::record::shaped_role(&entry.model, &general.id);
+    let (sections, unknown) = super::record::project(entry, role, &mut mapping, body);
     Ok(DocumentRow {
         id: general.id,
         title: general.title,
         labels: Some(general.labels),
+        status: general.status,
+        sections,
+        unknown,
     })
 }
 
@@ -81,16 +91,10 @@ fn active_rows(
     let base = super::record::directory(project_root, config, entry);
     let mut rows = Vec::new();
     for path in record_paths(&base, extension)? {
-        let text = read_text(&path)?;
+        let text = super::record::read_text(&path)?;
         rows.push(parse(&text, &path)?);
     }
     Ok(rows)
-}
-
-/// Reads one record file as UTF-8 text.
-fn read_text(path: &Path) -> Result<String, RecordError> {
-    fs::read_to_string(path)
-        .map_err(|error| RecordError::Io(format!("{}: {error}", path.display())))
 }
 
 /// Orders rows by identifier.
@@ -151,13 +155,17 @@ fn formatted_row(text: &str, path: &Path) -> Result<DocumentRow, RecordError> {
         id: record.id,
         title: record.title,
         labels: None,
+        status: Some(record.status),
+        sections: Vec::new(),
+        unknown: Vec::new(),
     })
 }
 
 #[cfg(test)]
 mod tests {
     use crate::backlog::record::OutputFormat;
-    use crate::test_support::TestDir;
+    use crate::document::{FieldValue, Section};
+    use crate::test_support::{TestDir, write_text};
 
     use super::DocumentRow;
 
@@ -173,13 +181,20 @@ document_types:
         format!("---\nid: {id}\ntitle: {title}\nstatus: active\n---\n")
     }
 
+    fn row(id: &str, title: &str, labels: Option<Vec<String>>) -> DocumentRow {
+        DocumentRow {
+            id: id.to_owned(),
+            title: title.to_owned(),
+            labels,
+            status: Some("active".to_owned()),
+            sections: Vec::new(),
+            unknown: Vec::new(),
+        }
+    }
+
     #[test]
     fn should_render_a_formatted_row_with_identifier_and_title_only() {
-        let rows = [DocumentRow {
-            id: "MCK-001".to_owned(),
-            title: "Checkout flow".to_owned(),
-            labels: None,
-        }];
+        let rows = [row("MCK-001", "Checkout flow", None)];
         let text = DocumentRow::render_list(&rows, OutputFormat::PlainText)
             .expect("the row renders as text");
         assert_eq!(text, "MCK-001: Checkout flow");
@@ -210,5 +225,90 @@ document_types:
         let rows = DocumentRow::list(directory.path(), &config, "widget").expect("the list loads");
         let ids = rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>();
         assert_eq!(ids, ["WGT-001"]);
+    }
+
+    #[test]
+    fn should_carry_stored_status_and_declared_slot_values_in_a_list_row() {
+        const SLOT_CONFIG: &str = "\
+doc_directory: docs/
+document_types:
+  widget:
+    prefix: WGT
+    directory: widgets/
+    slots: [owner, reviewer]
+    fields:
+      - key: owner
+        kind: text
+      - key: reviewer
+        kind: text
+";
+        let directory = TestDir::new();
+        let config: crate::model::Config =
+            serde_yaml::from_str(SLOT_CONFIG).expect("the test configuration parses");
+        write_text(
+            &directory,
+            "docs/widgets/WGT-001.md",
+            "---\nid: WGT-001\ntitle: Access review\nstatus: review\nlabels:\n  - alpha\nowner: platform\nreviewer: ada\n---\n",
+        );
+        let rows = DocumentRow::list(directory.path(), &config, "widget").expect("the list loads");
+        let listed = &rows[0];
+        assert_eq!(listed.status.as_deref(), Some("review"));
+        assert_eq!(listed.labels, Some(vec!["alpha".to_owned()]));
+        assert_eq!(
+            listed.sections,
+            [
+                Section {
+                    key: "owner".to_owned(),
+                    heading: "Owner".to_owned(),
+                    value: FieldValue::Text("platform".to_owned()),
+                },
+                Section {
+                    key: "reviewer".to_owned(),
+                    heading: "Reviewer".to_owned(),
+                    value: FieldValue::Text("ada".to_owned()),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn should_project_group_and_member_field_roles_in_a_grouped_list() {
+        const GROUPED_CONFIG: &str = "\
+doc_directory: docs/
+document_types:
+  bundle:
+    model: grouped-record
+    prefix: BND
+    directory: bundles/
+    group:
+      fields:
+        - key: owner
+          kind: text
+    member:
+      fields:
+        - key: notes
+          heading: Notes
+          kind: multiline
+";
+        let directory = TestDir::new();
+        let config: crate::model::Config =
+            serde_yaml::from_str(GROUPED_CONFIG).expect("the test configuration parses");
+        write_text(
+            &directory,
+            "docs/bundles/BND-001.md",
+            "---\nid: BND-001\ntitle: First bundle\nstatus: active\nowner: platform\n---\n",
+        );
+        write_text(
+            &directory,
+            "docs/bundles/BND-001.1.md",
+            "---\nid: BND-001.1\ntitle: First member\nstatus: active\ngroup: BND-001\nowner: platform\n---\n## Notes\n\nMember notes.\n",
+        );
+        let rows = DocumentRow::list(directory.path(), &config, "bundle").expect("the list loads");
+        assert_eq!(rows[0].sections[0].key, "owner");
+        assert_eq!(rows[1].sections[0].key, "notes");
+        assert_eq!(
+            rows[1].sections[0].value,
+            FieldValue::Text("Member notes.".to_owned())
+        );
     }
 }

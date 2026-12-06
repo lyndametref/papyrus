@@ -9,7 +9,7 @@ use crate::model::{Config, DocumentType, Field, RecordModel};
 
 /// The role of one record in its document model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Role {
+pub(super) enum Role {
     Simple,
     Group,
     Member,
@@ -35,10 +35,7 @@ impl DocumentRecord {
         let role = role_for(entry, id).ok_or_else(|| not_found(id))?;
         let text = read_document(project_root, config, entry, id, "md")?;
         let (general, mut mapping, body) = super::front_matter::parse(&text)?;
-        let fields = fields_for(entry, role);
-        let simple_content = is_default_content(entry);
-        let (sections, unknown) =
-            super::projection::project(fields, &mut mapping, body, simple_content);
+        let (sections, unknown) = project(entry, role, &mut mapping, body);
         let members = match role {
             Role::Group => Some(super::members::load(project_root, config, entry, id)?),
             Role::Simple | Role::Member => None,
@@ -68,6 +65,30 @@ impl DocumentRecord {
     }
 }
 
+/// Projects the declared fields of `role` and the undeclared metadata that remains.
+pub(super) fn project(
+    entry: &DocumentType,
+    role: Role,
+    mapping: &mut serde_yaml::Mapping,
+    body: &str,
+) -> (Vec<super::Section>, Vec<(String, serde_yaml::Value)>) {
+    super::projection::project(
+        fields_for(entry, role),
+        mapping,
+        body,
+        is_default_content(entry),
+    )
+}
+
+/// Returns the role selected by the record model and identifier shape.
+pub(super) fn shaped_role(model: &RecordModel, id: &str) -> Role {
+    match model {
+        RecordModel::Grouped if id.contains('.') => Role::Member,
+        RecordModel::Grouped => Role::Group,
+        RecordModel::Simple | RecordModel::Formatted | RecordModel::Other(_) => Role::Simple,
+    }
+}
+
 fn fields_for(entry: &DocumentType, role: Role) -> &[Field] {
     match role {
         Role::Member => entry.member.as_ref().map_or(&[], |role| &role.fields),
@@ -84,14 +105,13 @@ fn is_default_content(entry: &DocumentType) -> bool {
 }
 
 fn role_for(entry: &DocumentType, id: &str) -> Option<Role> {
-    match &entry.model {
-        RecordModel::Simple => is_identifier(id, &entry.prefix).then_some(Role::Simple),
-        RecordModel::Grouped if id.contains('.') => {
-            is_member_identifier(id, &entry.prefix).then_some(Role::Member)
-        }
-        RecordModel::Grouped => is_identifier(id, &entry.prefix).then_some(Role::Group),
-        RecordModel::Formatted | RecordModel::Other(_) => None,
-    }
+    let valid = match &entry.model {
+        RecordModel::Simple => is_identifier(id, &entry.prefix),
+        RecordModel::Grouped if id.contains('.') => is_member_identifier(id, &entry.prefix),
+        RecordModel::Grouped => is_identifier(id, &entry.prefix),
+        RecordModel::Formatted | RecordModel::Other(_) => false,
+    };
+    valid.then(|| shaped_role(&entry.model, id))
 }
 
 fn is_member_identifier(id: &str, prefix: &str) -> bool {
@@ -118,7 +138,14 @@ pub(super) fn read_document(
 ) -> Result<String, RecordError> {
     let base = directory(project_root, config, entry);
     let path = locate_record(&base, id, extension, "document")?;
-    fs::read_to_string(&path)
+    read_text(&path)
+}
+
+/// Reads one record file as UTF-8 text.
+pub(super) fn read_text(path: &Path) -> Result<String, RecordError> {
+    #[cfg(feature = "test-instrumentation")]
+    crate::test_instrumentation::record_read();
+    fs::read_to_string(path)
         .map_err(|error| RecordError::Io(format!("{}: {error}", path.display())))
 }
 

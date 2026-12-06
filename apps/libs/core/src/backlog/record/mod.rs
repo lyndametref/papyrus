@@ -184,6 +184,8 @@ pub(crate) fn read_folder<T>(
 ///
 /// A missing folder is an empty list rather than an error.
 pub(crate) fn record_paths(base: &Path, extension: &str) -> Result<Vec<PathBuf>, RecordError> {
+    #[cfg(feature = "test-instrumentation")]
+    crate::test_instrumentation::directory_scan(base);
     let entries = match fs::read_dir(base) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),

@@ -9,6 +9,9 @@ pub mod model;
 pub mod sanitize;
 pub mod seed;
 mod storage;
+#[cfg(feature = "test-instrumentation")]
+#[doc(hidden)]
+pub mod test_instrumentation;
 pub mod validation;
 
 #[cfg(test)]
