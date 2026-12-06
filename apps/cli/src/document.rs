@@ -5,8 +5,8 @@ use std::io::IsTerminal;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use papyrus_core::backlog::record::OutputFormat;
-use papyrus_core::document::DocumentRecord;
-use papyrus_core::model::{Config, RecordModel};
+use papyrus_core::document::{DocumentRecord, FormattedRecord};
+use papyrus_core::model::RecordModel;
 
 use crate::{CliError, InitError, color_enabled, config};
 
@@ -53,27 +53,29 @@ pub(super) fn run_document(
     loaded: Option<config::LoadedProject>,
 ) -> Result<(), CliError> {
     let Some((project_dir, loaded)) = loaded else {
-        return Err(InitError::Usage(format!("unknown command {slug}")).into());
+        return Err(unknown_command(slug));
     };
-    ensure_viewable(loaded.effective(), slug)?;
+    let config = loaded.effective();
+    let Some(entry) = config.document_types.get(slug) else {
+        return Err(unknown_command(slug));
+    };
     let request = view_request(root, slug, sub_matches)?;
     validate_identifier(&request.id)?;
-    let record = DocumentRecord::load(&project_dir, loaded.effective(), slug, &request.id)?;
-    println!("{}", record.render(request.format, request.style)?);
+    let rendered = match &entry.model {
+        RecordModel::Formatted => FormattedRecord::load(&project_dir, config, slug, &request.id)?
+            .render(request.format)?,
+        RecordModel::Simple | RecordModel::Grouped => {
+            DocumentRecord::load(&project_dir, config, slug, &request.id)?
+                .render(request.format, request.style)?
+        }
+        RecordModel::Other(_) => return Err(unknown_command(slug)),
+    };
+    println!("{rendered}");
     Ok(())
 }
 
-/// Rejects a slug that is not a configured simple or grouped document type.
-fn ensure_viewable(config: &Config, slug: &str) -> Result<(), CliError> {
-    let viewable = config
-        .document_types
-        .get(slug)
-        .is_some_and(|entry| matches!(&entry.model, RecordModel::Simple | RecordModel::Grouped));
-    if viewable {
-        Ok(())
-    } else {
-        Err(InitError::Usage(format!("unknown command {slug}")).into())
-    }
+fn unknown_command(slug: &str) -> CliError {
+    InitError::Usage(format!("unknown command {slug}")).into()
 }
 
 /// Parses the `view` subcommand and its global output options.

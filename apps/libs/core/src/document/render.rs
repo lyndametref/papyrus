@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value};
 
-use super::{DocumentRecord, FieldValue, markdown};
+use super::{DocumentRecord, FieldValue, FormattedRecord, markdown};
 use crate::backlog::record::{OutputFormat, RecordError, encode_json, push_labeled};
 
 /// Top-level JSON keys owned by the generated projection.
@@ -28,6 +28,32 @@ pub(super) fn render(
         OutputFormat::PlainText => Ok(plain_text(record, style)),
         OutputFormat::Json => json(record),
     }
+}
+
+pub(super) fn render_formatted(
+    record: &FormattedRecord,
+    format: OutputFormat,
+) -> Result<String, RecordError> {
+    match format {
+        OutputFormat::PlainText => Ok(formatted_plain(record)),
+        OutputFormat::Json => formatted_json(record),
+    }
+}
+
+fn formatted_plain(record: &FormattedRecord) -> String {
+    let mut lines = vec![format!("{}: {}", record.id, record.title)];
+    push_labeled(&mut lines, "Status", &record.status);
+    push_labeled(&mut lines, "References", &record.references.join(", "));
+    lines.join("\n")
+}
+
+fn formatted_json(record: &FormattedRecord) -> Result<String, RecordError> {
+    let mut object = Map::new();
+    object.insert("id".to_owned(), Value::String(record.id.clone()));
+    object.insert("title".to_owned(), Value::String(record.title.clone()));
+    object.insert("status".to_owned(), Value::String(record.status.clone()));
+    object.insert("references".to_owned(), strings(&record.references));
+    encode_json(Value::Object(object))
 }
 
 fn plain_text(record: &DocumentRecord, style: bool) -> String {

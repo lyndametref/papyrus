@@ -48,14 +48,14 @@ fn take(mapping: &mut Mapping, key: &str) -> Option<Value> {
     mapping.remove(Value::String(key.to_owned()))
 }
 
-fn take_string(mapping: &mut Mapping, key: &str) -> Option<String> {
+pub(super) fn take_string(mapping: &mut Mapping, key: &str) -> Option<String> {
     match take(mapping, key)? {
         Value::String(text) => Some(text),
         other => Some(display(&other)),
     }
 }
 
-fn take_list(mapping: &mut Mapping, key: &str) -> Vec<String> {
+pub(super) fn take_list(mapping: &mut Mapping, key: &str) -> Vec<String> {
     match take(mapping, key) {
         Some(Value::Sequence(items)) => items.iter().filter_map(as_string).collect(),
         Some(Value::String(text)) if !text.is_empty() => vec![text],

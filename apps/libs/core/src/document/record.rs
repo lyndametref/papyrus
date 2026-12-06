@@ -31,12 +31,9 @@ impl DocumentRecord {
         slug: &str,
         id: &str,
     ) -> Result<Self, RecordError> {
-        let entry = config
-            .document_types
-            .get(slug)
-            .ok_or_else(|| not_found(id))?;
+        let entry = document_entry(config, slug, id)?;
         let role = role_for(entry, id).ok_or_else(|| not_found(id))?;
-        let text = read_document(project_root, config, entry, id)?;
+        let text = read_document(project_root, config, entry, id, "md")?;
         let (general, mut mapping, body) = super::front_matter::parse(&text)?;
         let fields = fields_for(entry, role);
         let simple_content = is_default_content(entry);
@@ -105,21 +102,31 @@ fn is_member_identifier(id: &str, prefix: &str) -> bool {
     })
 }
 
-fn read_document(
+pub(super) fn read_document(
     project_root: &Path,
     config: &Config,
     entry: &DocumentType,
     id: &str,
+    extension: &str,
 ) -> Result<String, RecordError> {
     let base = project_root
         .join(&config.doc_directory)
         .join(&entry.directory);
-    let path = locate_record(&base, id, "document")?;
+    let path = locate_record(&base, id, extension, "document")?;
     fs::read_to_string(&path)
         .map_err(|error| RecordError::Io(format!("{}: {error}", path.display())))
 }
 
-fn not_found(id: &str) -> RecordError {
+/// Resolves a configured document type by slug.
+pub(super) fn document_entry<'a>(
+    config: &'a Config,
+    slug: &str,
+    id: &str,
+) -> Result<&'a DocumentType, RecordError> {
+    config.document_types.get(slug).ok_or_else(|| not_found(id))
+}
+
+pub(super) fn not_found(id: &str) -> RecordError {
     RecordError::NotFound {
         kind: "document",
         id: id.to_owned(),
